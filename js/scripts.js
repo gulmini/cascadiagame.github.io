@@ -1835,6 +1835,7 @@ function updateNatureCubesNum(activateButton){
 	$('.numNatureCubesInfo').html(natureCubesNum);
 	// If there are no Nature Cubes, the button is deactivcated by default
 	$('#natureCubesModal .modal-card .modal-card-body #natureTokenAmount .numNatureCubes').html(natureCubesNum);
+	renderMyBoardNatureTokens(natureCubesNum);
 	if(natureCubesNum == 0) {
 		$('.useNatureCube.button').attr('disabled', 'disabled');
 	} else if(activateButton) {
@@ -2700,6 +2701,8 @@ function generateMap() {
 	mapHTML += '<img zoomType="zoomOut" class="zoomOut zoomOption activeZoom" src="img/zoomOut.png" />';
 
 	mapHTML += '</div>';
+
+	mapHTML += '<div id="myBoardNatureTokens" class="mp-board-nature-tokens" aria-label="Segnalini Natura">' + buildBoardNatureTokensHTML(natureCubesNum) + '</div>';
 
 	mapHTML += '<div class="mapNavigation">';
 
@@ -4728,18 +4731,24 @@ function translateWildlifeName(w) {
 	return map[w] || w;
 }
 
-function renderNatureTokenIconsHTML(count) {
+function buildBoardNatureTokensHTML(count) {
 	var n = parseInt(count, 10) || 0;
 	if (n <= 0) return '';
-	var shown = Math.min(n, 8);
 	var html = '';
-	for (let i = 0; i < shown; i++) {
-		html += '<img class="mp-nature-chip" src="img/tokens/nature-token.png" alt="Segnalino Natura" />';
-	}
-	if (n > shown) {
-		html += '<span class="mp-nature-extra">+' + (n - shown) + '</span>';
+	for (let i = 0; i < n; i++) {
+		html += '<img class="mp-board-nature-token-img" src="img/tokens/nature-token.png" alt="Segnalino Natura" />';
 	}
 	return html;
+}
+
+function renderMyBoardNatureTokens(count) {
+	$('#myBoardNatureTokens').html(buildBoardNatureTokensHTML(count));
+}
+
+function renderOpponentBoardNatureTokens(count) {
+	var html = buildBoardNatureTokensHTML(count);
+	$('#opponentMiniNatureTokens').html(html);
+	$('#opponentFullNatureTokens').html(html);
 }
 
 function getMyBoardKey() {
@@ -5165,7 +5174,7 @@ function renderOpponentBoards(state) {
 	$('#opponentFullMapLabel').text('Giocatore ' + oppNum);
 	$('#opponentPanelTileCount').text(Object.keys(oppBoard).length);
 	$('#opponentPanelNature').text(oppNature || 0);
-	$('#opponentPanelNatureIcons').html(renderNatureTokenIconsHTML(oppNature || 0));
+	renderOpponentBoardNatureTokens(oppNature || 0);
 	$('#opponentPanelScore').text(oppScore);
 	$('#opponentPanelScoreStat').toggle(Boolean(state.gameOver));
 
@@ -5188,13 +5197,11 @@ function updateMultiplayerHud(state) {
 
 	$('#p1TurnsLeft').text(state.turnsLeftPlayer1);
 	$('#p1NatureTokens').text(state.natureTokensPlayer1);
-	$('#p1NatureIcons').html(renderNatureTokenIconsHTML(state.natureTokensPlayer1));
 	$('#p1Score').text(p1Score);
 	$('#p1ScoreStat').toggle(Boolean(state.gameOver));
 
 	$('#p2TurnsLeft').text(state.turnsLeftPlayer2);
 	$('#p2NatureTokens').text(state.natureTokensPlayer2);
-	$('#p2NatureIcons').html(renderNatureTokenIconsHTML(state.natureTokensPlayer2));
 	$('#p2Score').text(p2Score);
 	$('#p2ScoreStat').toggle(Boolean(state.gameOver));
 
@@ -5272,7 +5279,7 @@ function renderEndGameComparison(state) {
 	html += row('Paludi (corridoio + bonus)', s1.habitats.swamp + ' (+' + s1.habitatBonus.swamp + ')', s2.habitats.swamp + ' (+' + s2.habitatBonus.swamp + ')');
 	html += row('Fiumi/Laghi (corridoio + bonus)', s1.habitats.lake + ' (+' + s1.habitatBonus.lake + ')', s2.habitats.lake + ' (+' + s2.habitatBonus.lake + ')');
 	html += row('Subtotale Habitat + Bonus', s1.habitats.subtotal + s1.habitatBonus.subtotal, s2.habitats.subtotal + s2.habitatBonus.subtotal, 'mp-score-subtotal');
-	html += row('<img class="mp-nature-icon" src="img/tokens/nature-token.png" alt="Segnalino Natura" /> Segnalini Natura rimasti', s1.natureTokens, s2.natureTokens);
+	html += row('Segnalini Natura rimasti', s1.natureTokens, s2.natureTokens);
 	html += row('PUNTEGGIO TOTALE', s1.total, s2.total, 'mp-score-total');
 	html += '</tbody></table>';
 

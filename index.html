@@ -174,11 +174,7 @@
 						</div>
 						<div class="mp-player-stats">
 							<span>Turni: <strong id="p1TurnsLeft">20</strong></span>
-							<span class="mp-nature-stat">
-								<img class="mp-nature-icon" src="img/tokens/nature-token.png" alt="Segnalino Natura" />
-								Segnalini Natura: <strong id="p1NatureTokens">0</strong>
-								<span id="p1NatureIcons" class="mp-nature-icons"></span>
-							</span>
+							<span>Segnalini Natura: <strong id="p1NatureTokens">0</strong></span>
 							<span id="p1ScoreStat" style="display:none;">Punti: <strong id="p1Score">0</strong></span>
 						</div>
 					</div>
@@ -190,11 +186,7 @@
 						</div>
 						<div class="mp-player-stats">
 							<span>Turni: <strong id="p2TurnsLeft">20</strong></span>
-							<span class="mp-nature-stat">
-								<img class="mp-nature-icon" src="img/tokens/nature-token.png" alt="Segnalino Natura" />
-								Segnalini Natura: <strong id="p2NatureTokens">0</strong>
-								<span id="p2NatureIcons" class="mp-nature-icons"></span>
-							</span>
+							<span>Segnalini Natura: <strong id="p2NatureTokens">0</strong></span>
 							<span id="p2ScoreStat" style="display:none;">Punti: <strong id="p2Score">0</strong></span>
 						</div>
 					</div>
@@ -294,7 +286,7 @@
 
 				<div id="turnsAndNatureTokenContainer">
 					<p>Turni rimasti: <span class="turnsLeftFigure"></span></p>
-					<p class="mp-nature-inline"><img class="mp-nature-icon" src="img/tokens/nature-token.png" alt="Segnalino Natura" /> Segnalini Natura: <span class="numNatureCubesInfo"></span></p>
+					<p>Segnalini Natura: <span class="numNatureCubesInfo"></span></p>
 				</div>
 
 				<div class="clearDiv"></div>
@@ -311,7 +303,7 @@
 
 				<div id="mobileTurnsAndNatureTokenContainer">
 					<p class="turnsLeftElement">Turni rimasti: <span class="turnsLeftFigure">20</span></p>
-					<p class="natureTokensElement mp-nature-inline"><img class="mp-nature-icon" src="img/tokens/nature-token.png" alt="Segnalino Natura" /> Segnalini Natura: <span class="numNatureCubesInfo">0</span></p>
+					<p class="natureTokensElement">Segnalini Natura: <span class="numNatureCubesInfo">0</span></p>
 				</div>
 
 			</div>
@@ -383,6 +375,7 @@
 
 			<div id="opponentFullMapContainer" class="mp-readonly-fullmap hideWhenShowingGoalsMobile hideWhenShowingGoalsTablet" style="display:none;">
 				<div class="mp-readonly-ribbon">Sola lettura — Plancia di <span id="opponentFullMapLabel">Giocatore 2</span></div>
+				<div id="opponentFullNatureTokens" class="mp-board-nature-tokens" aria-label="Segnalini Natura avversario"></div>
 				<div id="opponentFullMapCanvas" class="mp-readonly-canvas"></div>
 			</div>
 
@@ -439,16 +432,13 @@
 					</div>
 					<div class="mp-opponent-section-meta">
 						<span>Tessere: <strong id="opponentPanelTileCount">3</strong></span>
-						<span class="mp-nature-stat">
-							<img class="mp-nature-icon" src="img/tokens/nature-token.png" alt="Segnalino Natura" />
-							Segnalini Natura: <strong id="opponentPanelNature">0</strong>
-							<span id="opponentPanelNatureIcons" class="mp-nature-icons"></span>
-						</span>
+						<span>Segnalini Natura: <strong id="opponentPanelNature">0</strong></span>
 						<span id="opponentPanelScoreStat" style="display:none;">Punti: <strong id="opponentPanelScore">0</strong></span>
 						<button id="toggleOpponentExpandBtn" type="button" class="button is-small is-light">Ingrandisci sopra</button>
 					</div>
 				</div>
 				<div id="opponentMiniMapViewport" class="mp-opponent-viewport">
+					<div id="opponentMiniNatureTokens" class="mp-board-nature-tokens mp-board-nature-tokens-mini" aria-label="Segnalini Natura avversario"></div>
 					<div id="opponentMiniMapCanvas" class="mp-readonly-canvas"></div>
 				</div>
 			</div>
