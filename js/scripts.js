@@ -879,14 +879,15 @@ function rotateTileCounterClockwiseFunction() {
 
 
 $(document).on('mouseenter','.mapTileContainer.placedTile.wildlifeTokenPotential',function(){
-	// when the player is up to the point to place a token on the map, each valid map hex will have the .wildlifeTokenPotential class assigned to it
-	// once a map hex with this class is hovered over, a copy of the currenty chosen token is created in the hex to give the player a preview of what the token will look like in relation to all of the other tile + tokens already on the board
-	$(this).children().append('<img class="wildlifeToken" src="img/tokens/' + currentChosenWildlife + 'Active.png" />')
+	// once a map hex with this class is hovered over, a copy of the currenty chosen token is created in the hex to give the player a preview
+	var previewWildlife = currentChosenWildlife || $(this).attr('wildlifeTokenPotentialType');
+	if (!previewWildlife || activeDragState) return;
+	$(this).children('.tileContainer').first().append('<img class="wildlifeToken" src="img/tokens/' + previewWildlife + 'Active.png" />')
 })
 
-$(document).on('mouseleave','.mapTileContainer.placedTile.wildlifeTokenPotential',function(){
+$(document).on('mouseleave','.mapTileContainer.placedTile',function(){
 	// when the player moves their mouse off a map hex that is currently previewing a token, that token is removed
-	$('.mapTileContainer.placedTile.wildlifeTokenPotential .wildlifeToken').remove();
+	$(this).find('.wildlifeToken').remove();
 })
 
 $(document).on(touchEvent,'.mapTileContainer.placedTile.wildlifeTokenPotential',function(){
@@ -5631,6 +5632,7 @@ function enterTileSelectionPhaseAfterToken() {
 
 function undoFirstPlacedToken() {
 	if (!placedTokenFirstHexID) return;
+	$('#mapContainer .wildlifeToken').remove();
 
 	var parts = placedTokenFirstHexID.split('-');
 	var r = parseInt(parts[1], 10);
@@ -5695,6 +5697,9 @@ function undoFirstPlacedToken() {
 
 function relocateFirstPlacedTokenToHex($newHex) {
 	if (!placedTokenFirstHexID || !$newHex || !$newHex.length) return;
+
+	// Remove any stray hover-preview images left on the board
+	$('#mapContainer .wildlifeToken').remove();
 
 	var oldHexID = placedTokenFirstHexID;
 	var newHexID = $newHex.attr('id');
@@ -5932,6 +5937,7 @@ function finalizeTokenPlacementOnHex($hexEl, fromDrag) {
 	}
 
 	$('.mapTileContainer.placedTile.wildlifeTokenPotential .wildlifeToken').remove();
+	$('#mapContainer .wildlifeToken').remove();
 	$('.wildlifeTokenPotential').removeClass('wildlifeTokenPotential');
 	cleanupTokenSelectionUI();
 
@@ -6218,6 +6224,7 @@ function initDragAndDrop() {
 				activeDragState.$ghost = $relocGhost;
 				activeDragState.$sourceEl.addClass('mp-dragging-source');
 			} else if (activeDragState.type === 'relocateToken') {
+				$('#mapContainer .wildlifeToken').remove();
 				// Highlight all valid placed tiles for this wildlife (excluding currently occupied ones)
 				$('.wildlifeTokenPotential').removeAttr('wildlifetokenpotentialtype').removeClass('wildlifeTokenPotential');
 				$('.mapTileContainer.placedTile:not(.placedToken) .tileContainer').each(function () {
