@@ -130,6 +130,10 @@ var currentGameState = null;
 var lastRenderedGameId = null;
 var activeBoardView = 'mine'; // 'mine' or 'opponent'
 var isFinishingTurn = false;
+var isInTokenPlacementPhase = false;
+var usedNatureTokenForMismatch = false;
+var justFinishedDrag = false;
+var activeDragState = null;
 var selectedMarketTileSlot = null;
 var selectedMarketTokenSlot = null;
 
@@ -565,7 +569,7 @@ $(document).on(touchEvent,'.mapNavigation .navArrow',function(){
 });
 
 $(document).on(touchEvent,'.tokenTileContainer:not(.chosenTokenTileContainer):not(.inactive):not(.potentialNatureCube):not(.natureCubeClearTokens)',function(){
-	if (!isMyTurn()) return;
+	if (!isMyTurn() || isInTokenPlacementPhase || $('.tileContainer.lockedIn').length || justFinishedDrag) return;
 	// Click on one of the four possible tile+token pairings to activate that container and show possible placemenets on the map
 
 	// Track which market slot (0..3) was chosen for both tile and token
@@ -609,56 +613,8 @@ $(document).on('mouseleave','.mapTileContainer.potentialPlacement',function(){
 });
 
 $(document).on(touchEvent,'.mapTileContainer.potentialPlacement',function(){
-	if (!isMyTurn()) return;
-
-	if($('.mapTileContainer.potentialPlacement .tileContainer').length) {
-
-		// add the class mapPreviewTileContainer to the currently cloned tile container in the map hex to be able to differentiate between the tile container that's going to be moved from the displayed are for the purposes of fading and removing the preview version
-		$('.mapTileContainer.potentialPlacement .tileContainer').addClass('mapPreviewTileContainer');
-
-		// fade out the tileContainer that was cloned into the map hex as a preview so that we can animate the final tile contents from the displayed tile area
-		$('.tileContainer.mapPreviewTileContainer').fadeOut();
-
-		setTimeout(function(){
-			// now that time has passed to fade out the preview tile element that was cloned into the chosen map hex - we can safely remove the previewed tile info
-			$('.tileContainer.mapPreviewTileContainer').remove();
-		}, 300)
-	}
-
-	// because the user has clicked a tile+token pairing AND then clicked a map hex to finalize a tile placement, the "Replace Duplicates" button is forced to deactive (in case it was previously activated), so that clicking it mid placement doesn't screw up the code.
-	// the player does have the chance to still cancel the tile placement (or even undo it once it's placed) and then they can get another oppurtunity to clear the duplicates (if there are 3 or more of the same token)
-	$('#replaceDuplicateTokens').attr('disabled', 'disabled');
-
-	// again for the reason of not confusing the code, if the player had any nature cubes - the ability to use them mid tile+token placement is deactivated so as to not confuse the underlying code
-	$('.useNatureCube.button').attr('disabled', 'disabled');
-	
-	// store the id of the map hex currently chosen
-	// e.g. -->  row-20-column-19
-	var targID = $(this).attr('id');  
-
-	// remove the potentialPlacement class from of the map hex elements, since we don't need to preview anymore tile information now that a tile placement has been finalized
-	$('.mapTileContainer.potentialPlacement').removeClass('potentialPlacement');
-
-	// adding the 'lockedIn' class allows differentiation between all of the other tile html in map div once the tile html is animated and transferred into the map
-	// this class will be removed once the tile is finalized	
-	$('.tokenTileContainer.chosenTokenTileContainer .tileContainer').addClass('lockedIn')
-
-	// now that the chosen tile has been selected by the user AND a valid hex on the map has also been clicked on to move the chosen tile - all of the other tile+token elements have an inactive class added in order to show that they are currently off limits to be chosen
-	// this was not done previously as even once the user had clicked JUST the displayed tile+tokencombination, they could just as easily click another container to change their mind
-	$('.tokenTileContainer:not(.chosenTokenTileContainer)').addClass('inactive');
-
-	temporarilyLockMap(1000);
-
-	// move the chosen displayed tile onto the chosen blank map hex
-	$('.tokenTileContainer.chosenTokenTileContainer .tileContainer.lockedIn').parentToAnimate($('#' + targID), 1000);
-
-	setTimeout(function(){
-		// adding the showOptions class to the #placedTileOptions element causes it to slideUp for the user to view the options, such as rotating the tile, confirming the placement, or cancelling the placement
-		$('#mapContainer #placedTileOptions').addClass('showOptions');
-		$('.mobileTilePlacementOptions.inactiveTileOptions').addClass('activeTileOptions').removeClass('inactiveTileOptions');
-		rotateTileAllowed = true;
-	}, 300)
-	
+	if (!isMyTurn() || justFinishedDrag) return;
+	placeMarketTileOnHex(selectedMarketTileSlot, $(this), false);
 })
 
 
@@ -915,227 +871,8 @@ $(document).on('mouseleave','.mapTileContainer.placedTile.wildlifeTokenPotential
 })
 
 $(document).on(touchEvent,'.mapTileContainer.placedTile.wildlifeTokenPotential',function(){
-	if (!isMyTurn()) return;
-	isFinishingTurn = true;
-
-	temporarilyLockMap(1000);
-
-	// this code runs while the player is currently choosing where to place a token on the board
-
-	// TOKEN PLACEMENT CODE FOR NON-NATURE CUBE + NATURE CUBE PLACEMENTS!!!!!!
-
-	// once the touchevent has is triggered, it signifies that the player has made their choice by clicking the map hex where the currently chosen token is currently being previewed
-
-	// create the keystoneTile variable as false in order to update if the tile later on turns out to be a keystone tile
-	// (if it is we will need to give the player a nature token)
-	var keystoneTile = false;
-
-	// since the player has now placed a tile AND token, they are not able to undo the last tile placement, so we now make the button that gives that option inactive, and also remove the .lastPlacedTile class
-	$('#undoTilePlacement').attr('disabled', 'disabled');
-	$('.lastPlacedTile').removeClass('lastPlacedTile');
-
-	// store the id of the map hex container that the player has clicked to finalize the placement of the wildlife token into
-	var chosenTokenTileID = $(this).closest('.mapTileContainer').attr('id');
-
-	// add the .placedToken class
-	$('#' + chosenTokenTileID).addClass('placedToken');
-
-	// split the id using the hyphens and then store the row and column numbers in the appropriate variables as integers
-	var splitChosenTokenTileID = chosenTokenTileID.split('-');
-	var tokenRow = parseInt(splitChosenTokenTileID[1]);
-	var tokenColumn = parseInt(splitChosenTokenTileID[3]);
-
-	// now that the token has been placed, we can remove the "wildlifeTokenPotentialType" attribute
-	$('.mapTileContainer').removeAttr('wildlifeTokenPotentialType');
-
-	// loop through the mapData variable, find the relevant row and column
-	for (let i = 0; i < mapData.length; i++) {
-		if(mapData[i][0].row == tokenRow) {
-			for (let j = 0; j < mapData[i].length; j++) {
-				if(mapData[i][j].column == tokenColumn) {
-					//run this code once the relevant row and column has been triggered, which will now target the tile details that has been chosen to place the token
-
-					// update the placedToken attribute in the class with the currently chosen wildlife token name
-					mapData[i][j].placedToken = currentChosenWildlife;
-
-					// if the current tile only has one habitat it is a keystone tile, and the previously created variable is now updated to reflect this
-					if(mapData[i][j].habitats.length == 1) {
-						keystoneTile = true;
-					}
-				}
-			}
-		}
-	}
-
-	// fade out the preview token that has up to now been generated inside the map hex element as a preview for the player
-	$('.mapTileContainer.placedTile.wildlifeTokenPotential .wildlifeToken').fadeOut();
-
-	setTimeout(function(){
-		// now that time has elapsed for the previewed token to be hidden, it is now removed
-		$('.mapTileContainer.placedTile.wildlifeTokenPotential .wildlifeToken').remove();
-	}, 400)
-
-	// this variable will alter depending on whether the tile that has had the token placed on it is a keystone tile (there needs to be time to update the number of nature tokens the player has acces to + to animate the notification status).
-	var tileTokenResetTime = 1000;
-
-	if($('.tokenTileContainer.chosenTokenTileContainer').length) {
-		// NON-NATURE CUBE TILE PLACEMENT CODE
-		// this part of the if statement is triggered if its a standard token+tile pairing that is currently being placed and resolved
-
-		// first of all, move the chosen token from the display area onto the chosen tile
-
-		$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .activeToken').attr('wildlife', currentChosenWildlife);
-		$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .activeToken').parentToAnimate($('#' + chosenTokenTileID), 1000);
-		
-		if(keystoneTile) {
-			// if the keystoneTile variable is true, immediately update the tileTokenResetTime variable to 2500 to give time for the nature cube addition animate to conclude
-			tileTokenResetTime = 2500;
-
-			setTimeout(function(){
-				// ANIMATE NATURE TOKEN TO MOVE TO THE NATURE TOKEN BUTTON AREA!
-
-				natureCubesNum++;
-				updateNatureCubesNum(false);
-
-				let tileParentOffest = $('#' + chosenTokenTileID + ' .activeToken').offset();
-
-				$('body').append('<div id="earnedNatureTokenContainer"><img class="earnedNatureToken" src="img/tokens/nature-token.png" /><p class="plusOneText">+1</p></div>');
-
-				let keystoneTileTopPos = tileParentOffest.top;
-				let keystoneTileLeftPos = tileParentOffest.left - 15;
-
-				$('#earnedNatureTokenContainer').css({
-					'position': 'absolute',
-					'top': keystoneTileTopPos,
-					'left': keystoneTileLeftPos,
-					'zIndex': 9
-				});
-
-				setTimeout(function(){
-					$('#earnedNatureTokenContainer').addClass('animationEnabled');
-				}, 10)
-
-				setTimeout(function(){
-					let animatedTopPos = keystoneTileTopPos - 120;
-					$('#earnedNatureTokenContainer').css({
-						'opacity': 1,
-						'top': animatedTopPos
-					});
-				}, 20)
-
-				setTimeout(function(){
-					$('#earnedNatureTokenContainer').css('opacity', '0');
-				}, 1500)
-
-				setTimeout(function(){
-					$('#earnedNatureTokenContainer').remove();
-				}, 2500)
-
-			}, 1050);
-
-		}
-
-		// Now that enough time has elapsed to finish the animation of the token moving from the display area onto the chosen tile AND/OR the nature cube button to have the relevantr animation applied, the code runs the rest of the turn end upkeep
-		setTimeout(function(){
-			// the tiles and tokens are removed based on the solo mechanism ( the bottom-most tile and the bottom-most token)
-			removeSoloTilesTokens();
-
-			// the token that was moved from the display area onto the map now has it's activeToken class removed and has the .placedWildlifeToken class added to it in order to differentiate from future .activeTokens that will be chosen
-			$('.activeToken').addClass('placedWildlifeToken').removeClass('activeToken');
-			// the map hex that was chosen to place the token can now have the wildlife attribute removed from it since we will never need to preview anymore tokens in relation to that map hex again
-			$('#' + chosenTokenTileID + ' .tileContainer').removeAttr('wildlife');
-			
-		}, tileTokenResetTime);
-
-	} else if($('.tokenTileContainer.potentialNatureCube').length) {
-		// NATURE CUBE TOKEN PLACEMENT CODE
-
-		// this part of the if statement is triggered if a nature cube has been used to choose the current tile and token
-		$('.tokenTileContainer.potentialNatureCube.natureCubeToken.chosenNatureCubeTokenParent .tokenContainer.chosenNatureCubeToken .activeToken').attr('wildlife', currentChosenWildlife);
-		$('.tokenTileContainer.potentialNatureCube.natureCubeToken.chosenNatureCubeTokenParent .tokenContainer.chosenNatureCubeToken .activeToken').parentToAnimate($('#' + chosenTokenTileID), 1000);
-
-		if(keystoneTile) {
-			// if the keystoneTile variable is true, immediately update the tileTokenResetTime variable to 2500 to give time for the nature cube addition animate to conclude
-			tileTokenResetTime = 2500;
-
-			setTimeout(function(){
-				// ANIMATE NATURE TOKEN TO MOVE TO THE NATURE TOKEN BUTTON AREA!
-
-				natureCubesNum++;
-				updateNatureCubesNum(false);
-
-				let tileParentOffest = $('#' + chosenTokenTileID + ' .activeToken').offset();
-
-				$('body').append('<div id="earnedNatureTokenContainer"><img class="earnedNatureToken" src="img/tokens/nature-token.png" /><p class="plusOneText">+1</p></div>');
-
-				let keystoneTileTopPos = tileParentOffest.top;
-				let keystoneTileLeftPos = tileParentOffest.left - 15;
-
-				$('#earnedNatureTokenContainer').css({
-					'position': 'absolute',
-					'top': keystoneTileTopPos,
-					'left': keystoneTileLeftPos,
-					'zIndex': 9
-				});
-
-				setTimeout(function(){
-					$('#earnedNatureTokenContainer').addClass('animationEnabled');
-				}, 10)
-
-				setTimeout(function(){
-					let animatedTopPos = keystoneTileTopPos - 120;
-					$('#earnedNatureTokenContainer').css({
-						'opacity': 1,
-						'top': animatedTopPos
-					});
-				}, 20)
-
-				
-				setTimeout(function(){
-					$('#earnedNatureTokenContainer').css('opacity', '0');
-				}, 1100)
-
-				setTimeout(function(){
-					$('#earnedNatureTokenContainer').remove();
-				}, 2500)
-
-			}, 1050)
-
-		}
-
-		// Now that enough time has elapsed to finish the animation of the token moving from the display area onto the chosen tile AND/OR the nature cube button to have the relevantr animation applied, the code runs the rest of the turn end upkeep
-		setTimeout(function(){
-			// if the user previously cleared duplicates on a previous turn (given they can only do this once per turn), they now gain the ability back since it's now a new turn
-			duplicatesClearedThisTurn = false;
-			// the tiles and tokens are removed based on the solo mechanism ( the bottom-most tile and the bottom-most token)
-		
-			$('.tokenTileContainer').removeClass('potentialNatureCube').addClass('finishedNatureCubePlacement');
-
-			removeSoloTilesTokens();
-			// the .potentialNatureCube class is removed ready for the next turn
-			// $('.potentialNatureCube').removeClass('potentialNatureCube');
-			// the token that was moved from the display area onto the map now has it's activeToken class removed and has the .placedWildlifeToken class added to it in order to differentiate from future .activeTokens that will be chosen
-			$('.activeToken').addClass('placedWildlifeToken').removeClass('activeToken');
-			currentChosenWildlife = '';
-			// the global variable "currentChosenWildlife" that corresponds with the currently chosen token is cleared ready for the next turn
-			$('#' + chosenTokenTileID + ' .tileContainer').removeAttr('wildlife');
-			
-			// remove all natureCube associated classes from the displayed area
-			$('.natureCubeToken').removeClass('natureCubeToken');
-			$('.chosenNatureCubeToken').removeClass('chosenNatureCubeToken');
-			$('.chosenNatureCubeTokenParent').removeClass('chosenNatureCubeTokenParent');
-			$('.chosenNatureCubeTileParent').removeClass('chosenNatureCubeTileParent');
-
-		}, tileTokenResetTime);
-
-	}
-	
-	// hide the small wildlife tokens the are "printed" on the tile now that is has a token placed on it
-	$('#' + chosenTokenTileID + ' .tileContainer .tileToken').fadeOut();
-
-	// remove the .wildlifeTokenPotential since we're not needing to preview a token on the valid map hexes anymore
-	$('.wildlifeTokenPotential').removeClass('wildlifeTokenPotential');
-
+	if (!isMyTurn() || justFinishedDrag) return;
+	finalizeTokenPlacementOnHex($(this), false);
 })
 
 
@@ -1306,8 +1043,18 @@ $(document).on(touchEvent,'.tokenTileContainer.potentialNatureCube.natureCubeTil
 
 
 $(document).on(touchEvent,'#cancelInvalidTokenPlacement',function(){
-	// if the current token is invalid (no valid tiles to place it on), and the player decides not to remove the token from the game, the whole tile placement is undone, to give the player of choosing another tile+token combination
-	undoTilePlacementFunction();
+	// If the user selected a non-paired token that has no valid placements, revert to paired token instead of undoing the whole tile
+	if (selectedMarketTokenSlot !== null && selectedMarketTileSlot !== null && selectedMarketTokenSlot !== selectedMarketTileSlot) {
+		selectMarketTokenForPlacement(selectedMarketTileSlot, { suppressNoValidModal: true });
+	} else {
+		undoTilePlacementFunction();
+	}
+})
+
+$(document).on('click','#chooseAnotherTokenWithNatureBtn',function(){
+	// Keep tile placed and let player pick/drag one of the other 3 tokens using 1 Segnalino Natura
+	$('#noValidPlacementModal').removeClass('is-active');
+	$('#lastActionBar').text('Scegli o trascina uno degli altri segnalini fauna (-1 Segnalino Natura).');
 })
 
 
@@ -1607,37 +1354,35 @@ function cancelTilePlacement(mode) {
 }
 
 function confirmInvalidTokenPlacementFunction() {
-	// NON-NATURE CUBE CODE
-	// For when the player has selected a token that can't be placed on any tile, and the player has confirmed to remove the token from the game
+	isInTokenPlacementPhase = false;
 
-	// add the inactive version of the removed wildlife token intot he container, along with a red cross
-	$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer').append('<img class="duplicateToken" src="img/tokens/' + currentChosenWildlife + 'Inactive.png" />');
-	$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer').append('<img class="redCross" src="img/cross.png" />');
+	var targetSlot = selectedMarketTokenSlot !== null ? selectedMarketTokenSlot : selectedMarketTileSlot;
+	usedNatureTokenForMismatch = (selectedMarketTileSlot !== null && targetSlot !== null && targetSlot !== selectedMarketTileSlot);
+	if (usedNatureTokenForMismatch) {
+		natureCubesNum = Math.max(0, natureCubesNum - 1);
+		updateNatureCubesNum(false);
+	}
 
-	// fade out the activeToken class which corresponds with the active image of token 
-	$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .activeToken').fadeOut();
+	cleanupTokenSelectionUI();
+	var $tokContainer = $('.tokenTileContainer[tokentilenum="' + targetSlot + '"] .tokenContainer');
 
-	// fade in the inactive version of the removed wildlife token and the cross to show to the user its about to be removed
-	$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .duplicateToken').fadeIn();
-	$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .redCross').fadeIn();
+	$tokContainer.append('<img class="duplicateToken" src="img/tokens/' + currentChosenWildlife + 'Inactive.png" />');
+	$tokContainer.append('<img class="redCross" src="img/cross.png" />');
+
+	$tokContainer.find('.activeToken').fadeOut();
+	$tokContainer.find('.duplicateToken').fadeIn();
+	$tokContainer.find('.redCross').fadeIn();
 
 	setTimeout(function(){
-		// remove the previously hidden active version of the wildlife token
-		$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .activeToken').remove();
-
-		// fade out the inactive version of the removed wildlifer token and the red cross to represent the token being completely removed from the game
-		$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .duplicateToken').fadeOut();
-		$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .redCross').fadeOut();
+		$tokContainer.find('.activeToken').remove();
+		$tokContainer.find('.duplicateToken').fadeOut();
+		$tokContainer.find('.redCross').fadeOut();
 	}, 500)
 
 	setTimeout(function(){
-		// now that time has elapsed for the inactive version of the removed token and the red cross to be hidden, they can now be removed from the game
-		$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .duplicateToken').remove();
-		$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .redCross').remove();
-
-		// now that the user has had their tile placed, and their token action finalized (in this case, the token removed from the game), the tile+tokens pairing that the solo player picks can now be removed from the game
+		$tokContainer.find('.duplicateToken').remove();
+		$tokContainer.find('.redCross').remove();
 		removeSoloTilesTokens();
-		
 	}, 1000)
 }
 		
@@ -1684,6 +1429,13 @@ function confirmInvalidNatureCubeTokenPlacementFunction() {
 function undoTilePlacementFunction() {
 	if (!isMyTurn()) return;
 
+	isInTokenPlacementPhase = false;
+	usedNatureTokenForMismatch = false;
+	cleanupTokenSelectionUI();
+	if (currentGameState) {
+		$('#lastActionBar').text(currentGameState.lastAction || '');
+	}
+
 	temporarilyLockMap(1000);
 
 	// NATURE CUBE + NON-NATURE CUBE FUNCTION
@@ -1721,28 +1473,21 @@ function undoTilePlacementFunction() {
 		// move the last placed tile from the map hex where it currently is back to the display area from where it originated
 		$('.mapTileContainer.lastPlacedTile .tileContainer').parentToAnimate($('.tokenTileContainer.chosenTokenTileContainer'), 1000);
 
-		// this condition is met if the user has clicked on a token ready to place it on a valid map hex AND THEN CLICKED THE UNDO LAST TILE PLACEMENT BUTTON
-		if($('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .activeToken').length) {
-
-			// Create the standard default token image and insert it into the current chosen token container
-			$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer').append('<img class="token" src="img/tokens/' + currentChosenWildlife + '.png">');
-
-			// Fade out the active token image (which we already knows exists based on this if statement condition being met) and at the same time fade in the newly created standard default token image
-			$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .activeToken').fadeOut();
-			$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .token').fadeIn();
-
-			// remove the wildlife classes and attributes from the valid map hex tiles
-			$('.wildlifeTokenPotential').removeAttr('wildlifetokenpotentialtype');
-			$('.wildlifeTokenPotential').removeClass('wildlifeTokenPotential');
-
-			setTimeout(function(){
-				//now that enough time has elapsed remove the activeToken that's previously been hidden
-				$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .activeToken').remove();
-				// reset the currentChosenWildlife variable
-				currentChosenWildlife = '';
-			}, 400)
-
-		}
+		// Restore whichever token container currently has an activeToken back to its standard token image
+		$('.tokenTileContainer .tokenContainer').each(function(){
+			var $tc = $(this);
+			if ($tc.find('.activeToken').length) {
+				var w = $tc.attr('wildlifetoken');
+				if (!$tc.find('.token').length) {
+					$tc.append('<img class="token" src="img/tokens/' + w + '.png">');
+				}
+				$tc.find('.activeToken').remove();
+				$tc.find('.token').show();
+			}
+		});
+		$('.wildlifeTokenPotential').removeAttr('wildlifetokenpotentialtype');
+		$('.wildlifeTokenPotential').removeClass('wildlifeTokenPotential');
+		currentChosenWildlife = '';
 
 		// again give the player the option to clear duplicates (if there are any and they haven't already taken advantage of this functionality this turn)
 		checkDuplicateTokens();
@@ -2823,38 +2568,9 @@ function updateNextTurn(mode){
 }
 
 function activateTokenPlacement(mode) {
-
-	if(mode == 'normalToken') {
-		// TOKEN CODE STARTS!!!!!!!!!!
-
-		// since a nature cube IS NOT BEING USED we can now target the token that is contained in the previously chosen tilke+token combination container that the tile previously came from
-		currentChosenWildlife = $('.tokenTileContainer.chosenTokenTileContainer .tokenContainer').attr('wildlifetoken');
-
-		// the active token image (with a green border) is added into the token container. By default it is hidden
-		$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer').append('<img class="activeToken" src="img/tokens/' + currentChosenWildlife + 'Active.png" />')
-
-		// the active token image fades in
-		$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .activeToken').fadeIn();
-
-		// at the same time, the standard token image fades out
-		$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .token').fadeOut();
-
-		// the showOptions class is removed from the #placedTileOptions element, since we've finished manipulating the newly placed tile
-		$('#placedTileOptions').removeClass('showOptions');
-
-		$('.mobileTilePlacementOptions.activeTileOptions').addClass('inactiveTileOptions').removeClass('activeTileOptions');
-
-		// the yellow border around the newly placed tile can also be faded out, since we've finished the tile placement process and are now moving on to the token placement
-		$('.selectedTileOutline').fadeOut();
-
-		// the run the activateTokenPlacement() which identifies which tiles on the map are able to receive the currently chosen token and adds a class for when the user hovers over them to show that they're a valid placement for the currently chosen token
-		activateTokenPlacement();
-
-		setTimeout(function(){
-			// now that enough time has elapsed to fade out the relveant elements, we can remove them from the DOM
-			$('.tokenTileContainer.chosenTokenTileContainer .tokenContainer .token').remove();
-			$('.selectedTileOutline').remove();
-		}, 400)
+	if (mode == 'normalToken') {
+		enterTokenSelectionPhase();
+		return;
 	}
 
 	// create the thisWildlifeNum variable in order to check whether there are any valid placements for the currently chosen token
@@ -5315,11 +5031,14 @@ function renderMultiplayerGame(state, options) {
 	currentGameState = state;
 
 	// Clean up transient modals & local interaction state
+	cancelActiveDrag();
 	$('.modal.is-active').not('#newGameConfirmModal').removeClass('is-active');
 	$('body').removeClass('gameOver');
 	$('#allEndGameScoringCategories').hide();
 	currentChosenWildlife = '';
 	rotateTileAllowed = false;
+	isInTokenPlacementPhase = false;
+	usedNatureTokenForMismatch = false;
 	selectedMarketTileSlot = null;
 	selectedMarketTokenSlot = null;
 
@@ -5497,7 +5216,8 @@ async function completeMultiplayerTurn() {
 		var nextPlayer = myPlayerNumber === 1 ? 2 : 1;
 		var nextTurns = nextPlayer === 1 ? updatedState.turnsLeftPlayer1 : updatedState.turnsLeftPlayer2;
 		updatedState.currentPlayer = nextTurns > 0 ? nextPlayer : myPlayerNumber;
-		updatedState.lastAction = 'Giocatore ' + myPlayerNumber + ' ha completato il turno. Tocca a Giocatore ' + updatedState.currentPlayer + '.';
+		var natureSuffix = usedNatureTokenForMismatch ? ' (usando 1 Segnalino Natura)' : '';
+		updatedState.lastAction = 'Giocatore ' + myPlayerNumber + ' ha completato il turno' + natureSuffix + '. Tocca a Giocatore ' + updatedState.currentPlayer + '.';
 	}
 
 	try {
@@ -5511,6 +5231,8 @@ async function completeMultiplayerTurn() {
 		currentGameState = updatedState;
 	} finally {
 		isFinishingTurn = false;
+		isInTokenPlacementPhase = false;
+		usedNatureTokenForMismatch = false;
 		selectedMarketTileSlot = null;
 		selectedMarketTokenSlot = null;
 		renderMultiplayerGame(currentGameState, { resetCamera: false });
@@ -5713,5 +5435,522 @@ function initMultiplayerAuthAndUI() {
 	});
 	$('#toggleOpponentExpandBtn').on('click', function () {
 		setBoardViewTab(activeBoardView === 'mine' ? 'opponent' : 'mine');
+	});
+
+	// Initialize Pointer-Events Drag & Drop for tiles and wildlife tokens
+	initDragAndDrop();
+}
+
+/* =========================================================
+   Drag & Drop (Tessere + Segnalini Fauna) & Auto Segnalino Natura
+   ========================================================= */
+
+function placeMarketTileOnHex(slotIdx, $targetHex, fromDrag) {
+	if (!$targetHex || !$targetHex.length || slotIdx === null || slotIdx === undefined) return;
+
+	var $sourceSlot = $('.tokenTileContainer[tokentilenum="' + slotIdx + '"]');
+	var $tileEl = $sourceSlot.children('.tileContainer');
+	if (!$tileEl.length) return;
+
+	// Ensure chosen class is on source slot
+	$('.chosenTokenTileContainer').removeClass('chosenTokenTileContainer');
+	$sourceSlot.addClass('chosenTokenTileContainer');
+	selectedMarketTileSlot = slotIdx;
+	selectedMarketTokenSlot = slotIdx;
+
+	// Remove any hover preview tile clones on the map
+	if ($('.mapTileContainer.potentialPlacement .tileContainer').length) {
+		$('.mapTileContainer.potentialPlacement .tileContainer').remove();
+	}
+
+	$('#replaceDuplicateTokens').attr('disabled', 'disabled');
+	$('.useNatureCube.button').attr('disabled', 'disabled');
+
+	var targID = $targetHex.attr('id');
+
+	$('.mapTileContainer.potentialPlacement').removeClass('potentialPlacement mp-drop-target-hover');
+	$tileEl.addClass('lockedIn');
+	$('.tokenTileContainer:not(.chosenTokenTileContainer)').addClass('inactive');
+
+	if (fromDrag) {
+		// Immediate crisp snap after dropping
+		$tileEl.appendTo($('#' + targID));
+		$('#mapContainer #placedTileOptions').addClass('showOptions');
+		$('.mobileTilePlacementOptions.inactiveTileOptions').addClass('activeTileOptions').removeClass('inactiveTileOptions');
+		rotateTileAllowed = true;
+	} else {
+		temporarilyLockMap(1000);
+		$tileEl.parentToAnimate($('#' + targID), 1000);
+		setTimeout(function () {
+			$('#mapContainer #placedTileOptions').addClass('showOptions');
+			$('.mobileTilePlacementOptions.inactiveTileOptions').addClass('activeTileOptions').removeClass('inactiveTileOptions');
+			rotateTileAllowed = true;
+		}, 300);
+	}
+}
+
+function cleanupTokenSelectionUI() {
+	$('.mp-nature-cost-badge').remove();
+	$('.mp-token-selectable').removeClass('mp-token-selectable');
+	$('.mp-active-token-slot').removeClass('mp-active-token-slot');
+	$('.mp-tile-locked-in-turn').removeClass('mp-tile-locked-in-turn');
+	$('.mp-drop-target-hover').removeClass('mp-drop-target-hover');
+}
+
+function enterTokenSelectionPhase() {
+	isInTokenPlacementPhase = true;
+	usedNatureTokenForMismatch = false;
+
+	$('#placedTileOptions').removeClass('showOptions');
+	$('.mobileTilePlacementOptions.activeTileOptions').addClass('inactiveTileOptions').removeClass('activeTileOptions');
+	$('.selectedTileOutline').fadeOut(200, function () { $(this).remove(); });
+
+	cleanupTokenSelectionUI();
+
+	// Lock the remaining 3 market tiles so only tokens are interactable in this phase
+	$('.tokenTileContainer .tileContainer').addClass('mp-tile-locked-in-turn');
+
+	// If the player has at least 1 Segnalino Natura, unlock ALL 4 wildlife tokens directly!
+	if (natureCubesNum > 0) {
+		$('.tokenTileContainer').removeClass('inactive');
+		$('.tokenTileContainer').each(function () {
+			var k = parseInt($(this).attr('tokentilenum'), 10);
+			var $tc = $(this).children('.tokenContainer');
+			if (k !== selectedMarketTileSlot) {
+				$tc.addClass('mp-token-selectable');
+				$tc.append('<span class="mp-nature-cost-badge">-1<img src="img/tokens/nature-token.png" alt="" /></span>');
+			}
+		});
+	}
+
+	// Default-select the paired token at selectedMarketTileSlot
+	selectMarketTokenForPlacement(selectedMarketTileSlot, { autoTriggered: true });
+}
+
+function selectMarketTokenForPlacement(slotIdx, opts) {
+	if (!isInTokenPlacementPhase) return;
+	var options = opts || {};
+
+	var $targetSlot = $('.tokenTileContainer[tokentilenum="' + slotIdx + '"]');
+	var $targetTokContainer = $targetSlot.children('.tokenContainer');
+	if (!$targetTokContainer.length) return;
+
+	// Only allow non-paired slot if player has >= 1 Segnalino Natura
+	if (slotIdx !== selectedMarketTileSlot && natureCubesNum <= 0) {
+		return;
+	}
+
+	// Deactivate any previously active token container
+	$('.tokenTileContainer .tokenContainer.mp-active-token-slot').each(function () {
+		var $prev = $(this);
+		var prevSlot = parseInt($prev.parent().attr('tokentilenum'), 10);
+		if (prevSlot === slotIdx) return;
+		var prevW = $prev.attr('wildlifetoken');
+		$prev.removeClass('mp-active-token-slot');
+		$prev.find('.activeToken').remove();
+		if (!$prev.find('.token').length) {
+			$prev.prepend('<img class="token" src="img/tokens/' + prevW + '.png" />');
+		}
+		$prev.find('.token').show();
+	});
+
+	selectedMarketTokenSlot = slotIdx;
+	currentChosenWildlife = $targetTokContainer.attr('wildlifetoken');
+
+	$targetTokContainer.addClass('mp-active-token-slot');
+	$targetTokContainer.find('.token').remove();
+	if (!$targetTokContainer.find('.activeToken').length) {
+		$targetTokContainer.prepend('<img class="activeToken" src="img/tokens/' + currentChosenWildlife + 'Active.png" style="display:block;" />');
+	} else {
+		$targetTokContainer.find('.activeToken').show();
+	}
+
+	// Clear old valid token highlights and recompute for newly chosen wildlife
+	$('.wildlifeTokenPotential').removeAttr('wildlifetokenpotentialtype').removeClass('wildlifeTokenPotential');
+
+	var validTokenPlacements = false;
+	$('.mapTileContainer.placedTile:not(.placedToken) .tileContainer').each(function () {
+		var thisTilesWildlife = $(this).attr('wildlife') || '';
+		var thisWildlifeSplit = thisTilesWildlife.split(' ');
+		if (thisWildlifeSplit.indexOf(currentChosenWildlife) !== -1) {
+			$(this).parent().addClass('wildlifeTokenPotential');
+			$(this).parent().attr('wildlifeTokenPotentialType', currentChosenWildlife);
+			validTokenPlacements = true;
+		}
+	});
+
+	var wName = translateWildlifeName(currentChosenWildlife);
+	if (slotIdx !== selectedMarketTileSlot) {
+		$('#lastActionBar').text('Segnalino non abbinato (' + wName + '): al piazzamento verrà scalato 1 Segnalino Natura.');
+	} else if (natureCubesNum > 0) {
+		$('#lastActionBar').text('Piazza o trascina ' + wName + ' (oppure clicca/trascina un altro segnalino per 1 Segnalino Natura).');
+	} else {
+		$('#lastActionBar').text('Piazza o trascina il segnalino ' + wName + ' sulla tua plancia.');
+	}
+
+	if (!validTokenPlacements && !options.suppressNoValidModal) {
+		$('#noValidPlacementModal').addClass('is-active');
+		$('#noValidPlacementModal .modal-content .notification .invalidWildlifeText').html(wName);
+		$('#noValidPlacementModal .modal-content .notification .invalidTokenImg').html(
+			'<img class="removedToken" src="img/tokens/' + currentChosenWildlife + 'Inactive.png" alt=""><img class="removeTokenRedCross" src="img/cross.png" />'
+		);
+		$('#chooseAnotherTokenWithNatureBtn').toggle(natureCubesNum > 0);
+	}
+}
+
+function finalizeTokenPlacementOnHex($hexEl, fromDrag) {
+	if (!isMyTurn() || !$hexEl || !$hexEl.length) return;
+	isFinishingTurn = true;
+	isInTokenPlacementPhase = false;
+
+	if (!fromDrag) {
+		temporarilyLockMap(1000);
+	}
+
+	var keystoneTile = false;
+
+	// Automatically deduct 1 Segnalino Natura if token is from a different market row than the placed tile
+	usedNatureTokenForMismatch = (
+		selectedMarketTileSlot !== null &&
+		selectedMarketTokenSlot !== null &&
+		selectedMarketTokenSlot !== selectedMarketTileSlot
+	);
+	if (usedNatureTokenForMismatch) {
+		natureCubesNum = Math.max(0, natureCubesNum - 1);
+		updateNatureCubesNum(false);
+	}
+
+	$('#undoTilePlacement').attr('disabled', 'disabled');
+	$('.lastPlacedTile').removeClass('lastPlacedTile');
+
+	var chosenTokenTileID = $hexEl.closest('.mapTileContainer').attr('id');
+	$('#' + chosenTokenTileID).addClass('placedToken');
+
+	var splitChosenTokenTileID = chosenTokenTileID.split('-');
+	var tokenRow = parseInt(splitChosenTokenTileID[1], 10);
+	var tokenColumn = parseInt(splitChosenTokenTileID[3], 10);
+
+	$('.mapTileContainer').removeAttr('wildlifeTokenPotentialType');
+
+	for (let i = 0; i < mapData.length; i++) {
+		if (mapData[i][0].row == tokenRow) {
+			for (let j = 0; j < mapData[i].length; j++) {
+				if (mapData[i][j].column == tokenColumn) {
+					mapData[i][j].placedToken = currentChosenWildlife;
+					if (mapData[i][j].habitats.length == 1) {
+						keystoneTile = true;
+					}
+				}
+			}
+		}
+	}
+
+	$('.mapTileContainer.placedTile.wildlifeTokenPotential .wildlifeToken').remove();
+	$('.wildlifeTokenPotential').removeClass('wildlifeTokenPotential');
+	cleanupTokenSelectionUI();
+
+	var tokenSlot = selectedMarketTokenSlot !== null ? selectedMarketTokenSlot : selectedMarketTileSlot;
+	var $sourceActiveToken = $('.tokenTileContainer[tokentilenum="' + tokenSlot + '"] .tokenContainer .activeToken');
+	$sourceActiveToken.attr('wildlife', currentChosenWildlife);
+
+	var keystoneDelay = fromDrag ? 150 : 1050;
+	var tileTokenResetTime = fromDrag ? (keystoneTile ? 1750 : 320) : (keystoneTile ? 2500 : 1000);
+
+	if (fromDrag) {
+		$sourceActiveToken.appendTo($('#' + chosenTokenTileID)).show();
+	} else {
+		$sourceActiveToken.parentToAnimate($('#' + chosenTokenTileID), 1000);
+	}
+
+	if (keystoneTile) {
+		setTimeout(function () {
+			natureCubesNum++;
+			updateNatureCubesNum(false);
+
+			var tileParentOffest = $('#' + chosenTokenTileID + ' .activeToken').offset();
+			if (tileParentOffest) {
+				$('body').append('<div id="earnedNatureTokenContainer"><img class="earnedNatureToken" src="img/tokens/nature-token.png" /><p class="plusOneText">+1</p></div>');
+
+				var keystoneTileTopPos = tileParentOffest.top;
+				var keystoneTileLeftPos = tileParentOffest.left - 15;
+
+				$('#earnedNatureTokenContainer').css({
+					'position': 'absolute',
+					'top': keystoneTileTopPos,
+					'left': keystoneTileLeftPos,
+					'zIndex': 9
+				});
+
+				setTimeout(function () {
+					$('#earnedNatureTokenContainer').addClass('animationEnabled');
+				}, 10);
+
+				setTimeout(function () {
+					$('#earnedNatureTokenContainer').css({
+						'opacity': 1,
+						'top': keystoneTileTopPos - 120
+					});
+				}, 20);
+
+				setTimeout(function () {
+					$('#earnedNatureTokenContainer').css('opacity', '0');
+				}, 1200);
+
+				setTimeout(function () {
+					$('#earnedNatureTokenContainer').remove();
+				}, 1650);
+			}
+		}, keystoneDelay);
+	}
+
+	$('#' + chosenTokenTileID + ' .tileContainer .tileToken').fadeOut(200);
+
+	setTimeout(function () {
+		$('.activeToken').addClass('placedWildlifeToken').removeClass('activeToken');
+		$('#' + chosenTokenTileID + ' .tileContainer').removeAttr('wildlife');
+		removeSoloTilesTokens();
+	}, tileTokenResetTime);
+}
+
+function cancelActiveDrag() {
+	if (!activeDragState) return;
+	if (activeDragState.$ghost) {
+		activeDragState.$ghost.remove();
+	}
+	if (activeDragState.$sourceEl) {
+		activeDragState.$sourceEl.removeClass('mp-dragging-source');
+	}
+	$('.mp-drop-target-hover').removeClass('mp-drop-target-hover');
+	activeDragState = null;
+}
+
+function findDropTargetAtPoint(clientX, clientY, selector) {
+	if (!document.elementsFromPoint) return null;
+	var els = document.elementsFromPoint(clientX, clientY);
+	for (let i = 0; i < els.length; i++) {
+		var match = els[i].closest ? els[i].closest(selector) : null;
+		if (match) {
+			return $(match);
+		}
+	}
+	return null;
+}
+
+function initDragAndDrop() {
+	var DRAG_THRESHOLD = 8;
+
+	// Prevent native browser ghost-image dragging on tiles and tokens
+	$(document).on('dragstart', '#tileTokenContainer img, #mapContainer img', function (e) {
+		e.preventDefault();
+		return false;
+	});
+
+	// 1. PointerDown on a Market Tile (Phase 1: Tile Placement)
+	$(document).on('pointerdown', '.tokenTileContainer:not(.inactive):not(.natureCubeClearTokens) .tileContainer:not(.mp-tile-locked-in-turn)', function (e) {
+		if (e.button !== undefined && e.button !== 0) return;
+		if (!isMyTurn() || isInTokenPlacementPhase || $('.tileContainer.lockedIn').length || $('.mapTileContainer.lastPlacedTile').length) return;
+		if (activeBoardView !== 'mine') return;
+
+		var $tileEl = $(this);
+		var $slotEl = $tileEl.closest('.tokenTileContainer');
+		var slotIdx = parseInt($slotEl.attr('tokentilenum'), 10);
+		if (isNaN(slotIdx)) return;
+
+		activeDragState = {
+			type: 'tile',
+			slotIdx: slotIdx,
+			pointerId: e.pointerId,
+			startX: e.clientX,
+			startY: e.clientY,
+			started: false,
+			$sourceEl: $tileEl,
+			$slotEl: $slotEl,
+			$ghost: null,
+			ghostW: 100,
+			ghostH: 115,
+			$hoveredTarget: null
+		};
+	});
+
+	// 2. PointerDown on a Market Wildlife Token (Phase 2: Token Placement)
+	$(document).on('pointerdown', '.tokenTileContainer:not(.natureCubeClearTokens) .tokenContainer', function (e) {
+		if (e.button !== undefined && e.button !== 0) return;
+		if (!isMyTurn() || !isInTokenPlacementPhase) return;
+		if (activeBoardView !== 'mine') return;
+
+		var $tokEl = $(this);
+		var $slotEl = $tokEl.closest('.tokenTileContainer');
+		var slotIdx = parseInt($slotEl.attr('tokentilenum'), 10);
+		if (isNaN(slotIdx)) return;
+
+		// Can select/drag paired token OR any other token if player has >= 1 Segnalino Natura
+		if (slotIdx !== selectedMarketTileSlot && natureCubesNum <= 0) {
+			return;
+		}
+
+		activeDragState = {
+			type: 'token',
+			slotIdx: slotIdx,
+			wildlife: $tokEl.attr('wildlifetoken'),
+			pointerId: e.pointerId,
+			startX: e.clientX,
+			startY: e.clientY,
+			started: false,
+			$sourceEl: $tokEl,
+			$slotEl: $slotEl,
+			$ghost: null,
+			ghostW: 60,
+			ghostH: 60,
+			$hoveredTarget: null
+		};
+	});
+
+	// 3. PointerMove (shared for Tile & Token drag)
+	$(document).on('pointermove', function (e) {
+		if (!activeDragState) return;
+		if (activeDragState.pointerId !== undefined && e.pointerId !== activeDragState.pointerId) return;
+
+		var dx = e.clientX - activeDragState.startX;
+		var dy = e.clientY - activeDragState.startY;
+
+		if (!activeDragState.started) {
+			if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+			activeDragState.started = true;
+
+			if (activeDragState.type === 'tile') {
+				// Activate this market tile and show valid hexes on map
+				selectedMarketTileSlot = activeDragState.slotIdx;
+				selectedMarketTokenSlot = activeDragState.slotIdx;
+				$('.chosenTokenTileContainer').removeClass('chosenTokenTileContainer');
+				$('.selectedTileOutline').remove();
+				activeDragState.$slotEl.addClass('chosenTokenTileContainer');
+				activeDragState.$sourceEl.append('<img class="selectedTileOutline" src="img/selectedTile.png" />');
+				showPossibleTilePlacements('normal');
+
+				// Match live rendered hex dimensions on screen (works across zoom, desktop, tablet, mobile)
+				var sampleHex = document.querySelector('#mapContainer .mapTileContainer');
+				if (sampleHex) {
+					var rect = sampleHex.getBoundingClientRect();
+					if (rect.width > 20 && rect.height > 20) {
+						activeDragState.ghostW = rect.width;
+						activeDragState.ghostH = rect.height;
+					}
+				}
+
+				var $clone = activeDragState.$sourceEl.clone();
+				$clone.find('.selectedTileOutline').remove();
+				var $ghost = $('<div class="mp-drag-ghost"></div>').css({
+					width: activeDragState.ghostW + 'px',
+					height: activeDragState.ghostH + 'px'
+				}).append($clone);
+				$('body').append($ghost);
+				activeDragState.$ghost = $ghost;
+				activeDragState.$sourceEl.addClass('mp-dragging-source');
+			} else if (activeDragState.type === 'token') {
+				// Switch active wildlife token immediately (suppressing no-valid modal while dragging)
+				selectMarketTokenForPlacement(activeDragState.slotIdx, { suppressNoValidModal: true });
+
+				var sampleHexTok = document.querySelector('#mapContainer .mapTileContainer');
+				var tokSize = 60;
+				if (sampleHexTok) {
+					var tRect = sampleHexTok.getBoundingClientRect();
+					if (tRect.width > 20) {
+						tokSize = Math.round(tRect.width * 0.6);
+					}
+				}
+				activeDragState.ghostW = tokSize;
+				activeDragState.ghostH = tokSize;
+
+				var $ghostTok = $('<div class="mp-drag-ghost-token"><img src="img/tokens/' + activeDragState.wildlife + 'Active.png" alt="" /></div>').css({
+					width: tokSize + 'px',
+					height: tokSize + 'px'
+				});
+				$('body').append($ghostTok);
+				activeDragState.$ghost = $ghostTok;
+				activeDragState.$sourceEl.addClass('mp-dragging-source');
+			}
+		}
+
+		if (activeDragState.$ghost) {
+			activeDragState.$ghost.css({
+				left: (e.clientX - activeDragState.ghostW / 2) + 'px',
+				top: (e.clientY - activeDragState.ghostH / 2) + 'px'
+			});
+		}
+
+		// Highlight drop target under pointer
+		var targetSelector = activeDragState.type === 'tile'
+			? '.mapTileContainer.potentialPlacement'
+			: '.mapTileContainer.placedTile.wildlifeTokenPotential';
+
+		var $hit = findDropTargetAtPoint(e.clientX, e.clientY, targetSelector);
+		if (activeDragState.$hoveredTarget && (!$hit || activeDragState.$hoveredTarget[0] !== $hit[0])) {
+			activeDragState.$hoveredTarget.removeClass('mp-drop-target-hover');
+			activeDragState.$hoveredTarget = null;
+		}
+		if ($hit && $hit.length) {
+			$hit.addClass('mp-drop-target-hover');
+			activeDragState.$hoveredTarget = $hit;
+		}
+	});
+
+	// 4. PointerUp / PointerCancel (complete drop OR handle token tap)
+	$(document).on('pointerup pointercancel', function (e) {
+		if (!activeDragState) return;
+		if (activeDragState.pointerId !== undefined && e.pointerId !== activeDragState.pointerId) return;
+
+		var state = activeDragState;
+		activeDragState = null;
+
+		if (!state.started) {
+			// Tap/click without dragging: if it's a token in Phase 2, switch active token!
+			if (state.type === 'token' && e.type === 'pointerup') {
+				selectMarketTokenForPlacement(state.slotIdx);
+			}
+			return;
+		}
+
+		// Suppress trailing synthetic click right after drag ends
+		justFinishedDrag = true;
+		setTimeout(function () { justFinishedDrag = false; }, 120);
+
+		if (state.$ghost) state.$ghost.remove();
+		if (state.$sourceEl) state.$sourceEl.removeClass('mp-dragging-source');
+		$('.mp-drop-target-hover').removeClass('mp-drop-target-hover');
+
+		if (e.type === 'pointercancel') {
+			if (state.type === 'tile') {
+				deactivateChosenTile();
+				selectedMarketTileSlot = null;
+				selectedMarketTokenSlot = null;
+			}
+			return;
+		}
+
+		var targetSelector = state.type === 'tile'
+			? '.mapTileContainer.potentialPlacement'
+			: '.mapTileContainer.placedTile.wildlifeTokenPotential';
+
+		var $dropHex = findDropTargetAtPoint(e.clientX, e.clientY, targetSelector);
+
+		if (state.type === 'tile') {
+			if ($dropHex && $dropHex.length) {
+				placeMarketTileOnHex(state.slotIdx, $dropHex, true);
+			} else {
+				// Dropped outside valid hex -> snap back cleanly
+				deactivateChosenTile();
+				selectedMarketTileSlot = null;
+				selectedMarketTokenSlot = null;
+			}
+		} else if (state.type === 'token') {
+			if ($dropHex && $dropHex.length) {
+				finalizeTokenPlacementOnHex($dropHex, true);
+			} else {
+				// Dropped outside valid tile -> keep token selected (and show no-valid modal if 0 valid hexes)
+				if (!$('.mapTileContainer.placedTile.wildlifeTokenPotential').length) {
+					selectMarketTokenForPlacement(state.slotIdx);
+				}
+			}
+		}
 	});
 }

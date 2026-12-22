@@ -493,21 +493,20 @@
 
 				<p class="natureTokenContent">Puoi spendere uno dei tuoi Segnalini Natura in uno di questi due modi:</p>
 
-				<p class="is-italic natureTokenContent">1 - Per prendere qualsiasi tessera habitat e qualsiasi segnalino fauna disponibili (anche non abbinati sulla stessa riga).</p>
+				<p class="is-italic natureTokenContent">1 - <strong>Abbinamento libero (automatico):</strong> dopo aver confermato una tessera habitat, clicca o trascina direttamente qualsiasi altro segnalino fauna dal mercato: verrà scalato automaticamente 1 Segnalino Natura senza dover aprire questo menu.</p>
 
-				<p class="is-italic natureTokenContent">2 - Per sostituire un qualsiasi numero di segnalini fauna dal mercato prima di scegliere la tua combinazione.</p>
+				<p class="is-italic natureTokenContent">2 - <strong>Rinnova mercato:</strong> sostituisci un qualsiasi numero di segnalini fauna (o tutti) dal mercato prima di scegliere la tua combinazione.</p>
 
 				<p class="natureTokenContent">Puoi usare quanti Segnalini Natura desideri durante il tuo turno.</p>
 
 				<p class="has-text-weight-bold is-italic underline natureTokenContent">Ogni Segnalino Natura rimasto a fine partita vale 1 punto.</p>
 
-				<p class="has-text-danger has-text-weight-bold natureTokenContent">Nota: questa azione non può essere annullata dopo la conferma.</p>
+				<p class="has-text-danger has-text-weight-bold natureTokenContent">Nota: la sostituzione dei segnalini dal mercato non può essere annullata dopo la conferma.</p>
 
 			</section>
 			<footer class="modal-card-foot">
 				<div class="modalButtonsToCenter">
 					<button class="button is-danger closeModalTrigger" title="Chiudi">Chiudi</button>
-					<button id="natureCubePickAnyTileToken" class="button is-success" title="Scegli qualsiasi tessera e segnalino">Scegli tessera / animale liberi</button>
 					<button id="natureCubeClearAnyTokens" class="button is-info" title="Sostituisci qualsiasi numero di segnalini">Sostituisci <span class="has-text-weight-bold underline">qualsiasi</span> segnalino</button>
 					<button id="natureCubeClearSomeTokens" class="button is-info" title="Sostituisci alcuni segnalini">Sostituisci <span class="has-text-weight-bold underline">ALCUNI</span> segnalini</button>
 					<button id="natureCubeClearAllTokens" class="button is-danger is-inverted" title="Sostituisci tutti i segnalini">Sostituisci <span class="has-text-weight-bold underline">TUTTI</span> i segnalini</button>
@@ -529,6 +528,7 @@
 				<div class="noValidPlacementButtonContainer">
 
 					<button id="cancelInvalidTokenPlacement" class="button is-danger closeModalTrigger" title="Annulla">Annulla</button>
+					<button id="chooseAnotherTokenWithNatureBtn" class="button is-info closeModalTrigger" style="display:none;" title="Scegli un altro segnalino">Altro segnalino (-1 Natura)</button>
 					<button id="confirmInvalidTokenPlacement" class="button is-success closeModalTrigger" title="Conferma">Conferma</button>
 
 				</div>

@@ -403,6 +403,139 @@ body.authLocked #container {
 	padding-right: 6px;
 }
 
+/* =========================================================
+   Drag & Drop (Tessere & Segnalini Fauna) + Auto Segnalino Natura
+   ========================================================= */
+
+#tileTokenContainer img,
+#mapContainer img {
+	-webkit-user-drag: none;
+	user-drag: none;
+}
+
+body:not(.mp-not-my-turn) .tokenTileContainer:not(.inactive):not(.natureCubeClearTokens) .tileContainer:not(.mp-tile-locked-in-turn) {
+	cursor: grab;
+	touch-action: none;
+}
+
+body:not(.mp-not-my-turn) .tokenTileContainer:not(.inactive):not(.natureCubeClearTokens) .tileContainer:not(.mp-tile-locked-in-turn):active {
+	cursor: grabbing;
+}
+
+.tileContainer.mp-tile-locked-in-turn {
+	opacity: 0.42 !important;
+	pointer-events: none;
+}
+
+.tokenContainer.mp-token-selectable,
+.tokenContainer.mp-active-token-slot {
+	cursor: grab !important;
+	touch-action: none;
+	opacity: 1 !important;
+}
+
+.tokenContainer.mp-token-selectable:active,
+.tokenContainer.mp-active-token-slot:active {
+	cursor: grabbing !important;
+}
+
+.tokenContainer.mp-token-selectable .token {
+	transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.tokenContainer.mp-token-selectable:hover .token {
+	transform: scale(1.08);
+	filter: drop-shadow(0 0 6px rgba(47, 133, 90, 0.75));
+}
+
+.mp-nature-cost-badge {
+	position: absolute;
+	top: -10px;
+	right: -10px;
+	z-index: 6;
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	background: #1f3d2b;
+	color: #fef3c7;
+	border: 1px solid #d4af37;
+	border-radius: 999px;
+	padding: 1px 5px;
+	font-size: 0.68rem;
+	font-weight: 800;
+	line-height: 1.2;
+	pointer-events: none;
+	box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+
+.mp-nature-cost-badge img {
+	width: 13px !important;
+	height: 13px !important;
+	object-fit: contain;
+	display: inline-block;
+}
+
+.mp-dragging-source {
+	opacity: 0.3 !important;
+}
+
+.mp-drag-ghost {
+	position: fixed;
+	z-index: 10000;
+	pointer-events: none;
+	user-select: none;
+	filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.45));
+	transform: scale(1.04);
+	transition: transform 0.08s ease;
+}
+
+.mp-drag-ghost .tileContainer {
+	position: relative !important;
+	width: 100% !important;
+	height: 100% !important;
+	float: none !important;
+	margin: 0 !important;
+}
+
+.mp-drag-ghost .tileContainer .habitatTile {
+	width: 100% !important;
+	height: 100% !important;
+	max-width: none !important;
+	max-height: none !important;
+}
+
+.mp-drag-ghost-token {
+	position: fixed;
+	z-index: 10000;
+	pointer-events: none;
+	user-select: none;
+	filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+	transform: scale(1.1);
+}
+
+.mp-drag-ghost-token img {
+	width: 100%;
+	height: 100%;
+	display: block;
+	object-fit: contain;
+}
+
+.mapTileContainer.mp-drop-target-hover {
+	z-index: 4 !important;
+	filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95)) brightness(1.15);
+}
+
+.mapTileContainer.placedTile.wildlifeTokenPotential.mp-drop-target-hover {
+	filter: drop-shadow(0 0 12px rgba(34, 197, 94, 0.95)) brightness(1.12);
+}
+
+.noValidPlacementButtonContainer {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+}
+
 .mp-last-action {
 	font-size: 0.82rem;
 	color: #4b5563;
