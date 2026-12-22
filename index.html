@@ -292,7 +292,12 @@
 				<div class="clearDiv"></div>
 
 				<div id="gameButtonsContainer">
-					<button id="undoTilePlacement" class="button is-primary" disabled title="Annulla ultimo piazzamento">Annulla ultimo piazzamento</button>
+					<button id="undoTilePlacement" class="button is-primary mp-undo-icon-btn" disabled title="Annulla ultima azione (Ctrl+Z)" aria-label="Annulla ultima azione">
+						<svg class="mp-undo-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M9 14L4 9l5-5" />
+							<path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+						</svg>
+					</button>
 					<button id="replaceDuplicateTokens" class="button is-danger" disabled title="Sostituisci duplicati">Sostituisci duplicati</button>
 					<button class="button is-success useNatureCube" disabled title="Usa Segnalini Natura">Usa Segnalini Natura</button>
 					<button id="gameInstructionsButton" class="button is-info" title="Istruzioni">Istruzioni</button>

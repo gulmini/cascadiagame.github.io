@@ -215,6 +215,13 @@ $(document).keydown(function(e){
 		return;
 	}
 
+	if ((e.ctrlKey || e.metaKey) && e.which == 90) {
+		if (!$('#undoTilePlacement').is('[disabled]')) {
+			undoTilePlacementFunction();
+			return false;
+		}
+	}
+
 	if (e.which == 27 && $('.mapTileContainer .tileContainer.lockedIn').length) {
 		cancelTilePlacement('normalTile');
 		return false;
@@ -1345,6 +1352,7 @@ function cancelTilePlacement(mode) {
             // Token was already placed first: restore tile selection state for remaining tile placement
             enterTileSelectionPhaseAfterToken();
         } else {
+            $('#undoTilePlacement').attr('disabled', 'disabled');
             // give the player the option of using the nature cubes again
             updateNatureCubesNum(true);
             checkDuplicateTokens();
@@ -1441,9 +1449,24 @@ function confirmInvalidNatureCubeTokenPlacementFunction() {
 function undoTilePlacementFunction() {
 	if (!isMyTurn()) return;
 
-	// If token was placed first and tile hasn't been placed yet, undo the placed token!
+	// 1. If a tile is currently placed awaiting confirmation (.lockedIn), cancel it
+	if ($('.mapTileContainer .tileContainer.lockedIn').length) {
+		cancelTilePlacement('normalTile');
+		return;
+	}
+
+	// 2. If token was placed first and tile hasn't been placed yet, undo the placed token
 	if (turnTokenPlaced && !turnTilePlaced && placedTokenFirstHexID) {
 		undoFirstPlacedToken();
+		return;
+	}
+
+	// 3. If a tile was confirmed (lastPlacedTile), undo the confirmed tile placement
+	if (!$('.mapTileContainer.lastPlacedTile').length) {
+		// Nothing placed on board yet: just clear any active selection
+		deactivateChosenTile();
+		clearUnplacedTokenSelection();
+		$('#undoTilePlacement').attr('disabled', 'disabled');
 		return;
 	}
 
@@ -5496,7 +5519,7 @@ function placeMarketTileOnHex(slotIdx, $targetHex, fromDrag) {
 
 	$('#replaceDuplicateTokens').attr('disabled', 'disabled');
 	$('.useNatureCube.button').attr('disabled', 'disabled');
-	$('#undoTilePlacement').attr('disabled', 'disabled');
+	$('#undoTilePlacement').removeAttr('disabled');
 	$('.mp-nature-cost-badge').remove();
 
 	var targID = $targetHex.attr('id');
@@ -5668,6 +5691,73 @@ function undoFirstPlacedToken() {
 	if (currentGameState) {
 		$('#lastActionBar').text(currentGameState.lastAction || '');
 	}
+}
+
+function relocateFirstPlacedTokenToHex($newHex) {
+	if (!placedTokenFirstHexID || !$newHex || !$newHex.length) return;
+
+	var oldHexID = placedTokenFirstHexID;
+	var newHexID = $newHex.attr('id');
+	if (!newHexID || oldHexID === newHexID) return;
+
+	var oldParts = oldHexID.split('-');
+	var oldR = parseInt(oldParts[1], 10);
+	var oldC = parseInt(oldParts[3], 10);
+
+	var newParts = newHexID.split('-');
+	var newR = parseInt(newParts[1], 10);
+	var newC = parseInt(newParts[3], 10);
+
+	var oldWildlife = [];
+	var newIsKeystone = false;
+
+	for (let i = 0; i < mapData.length; i++) {
+		if (mapData[i][0].row == oldR) {
+			for (let j = 0; j < mapData[i].length; j++) {
+				if (mapData[i][j].column == oldC) {
+					mapData[i][j].placedToken = false;
+					oldWildlife = mapData[i][j].wildlife || [];
+				}
+			}
+		}
+		if (mapData[i][0].row == newR) {
+			for (let j = 0; j < mapData[i].length; j++) {
+				if (mapData[i][j].column == newC) {
+					mapData[i][j].placedToken = placedTokenFirstWildlife;
+					if (mapData[i][j].habitats.length == 1) {
+						newIsKeystone = true;
+					}
+				}
+			}
+		}
+	}
+
+	var $oldHex = $('#' + oldHexID);
+	var $tokImg = $oldHex.find('.placedWildlifeToken.mp-relocatable-token');
+
+	$oldHex.removeClass('placedToken');
+	$oldHex.find('.tileContainer').attr('wildlife', oldWildlife.join(' '));
+	$oldHex.find('.tileContainer .tileToken').fadeIn(150);
+
+	$newHex.addClass('placedToken');
+	$newHex.find('.tileContainer').removeAttr('wildlife');
+	$newHex.find('.tileContainer .tileToken').fadeOut(150);
+	$tokImg.appendTo($newHex);
+
+	// Adjust keystone Segnalino Natura if keystone status changed
+	if (placedTokenFirstWasKeystone && !newIsKeystone) {
+		natureCubesNum = Math.max(0, natureCubesNum - 1);
+		updateNatureCubesNum(false);
+	} else if (!placedTokenFirstWasKeystone && newIsKeystone) {
+		natureCubesNum++;
+		updateNatureCubesNum(false);
+	}
+
+	placedTokenFirstHexID = newHexID;
+	placedTokenFirstWasKeystone = newIsKeystone;
+
+	// Re-evaluate tile eligibility (in case keystone change toggled natureCubesNum between 0 and 1)
+	enterTileSelectionPhaseAfterToken();
 }
 
 function enterTokenSelectionPhase() {
@@ -5909,7 +5999,7 @@ function finalizeTokenPlacementOnHex($hexEl, fromDrag) {
 
 		var transitionDelay = fromDrag ? 220 : 1050;
 		setTimeout(function () {
-			$('.activeToken').addClass('placedWildlifeToken').removeClass('activeToken');
+			$('.activeToken').addClass('placedWildlifeToken mp-relocatable-token').removeClass('activeToken');
 			$('#' + chosenTokenTileID + ' .tileContainer').removeAttr('wildlife');
 			currentChosenWildlife = '';
 			enterTileSelectionPhaseAfterToken();
@@ -6041,7 +6131,31 @@ function initDragAndDrop() {
 		};
 	});
 
-	// 3. PointerMove (shared for Tile, RelocateTile & Token drag)
+	// 2b. PointerDown on a newly placed wildlife token (when placed before tile) to relocate or drag back to market
+	$(document).on('pointerdown', '#mapContainer .mapTileContainer.placedToken .placedWildlifeToken.mp-relocatable-token', function (e) {
+		if (e.button !== undefined && e.button !== 0) return;
+		if (!isMyTurn() || !turnTokenPlaced || turnTilePlaced || $('.tileContainer.lockedIn').length) return;
+		if (activeBoardView !== 'mine') return;
+
+		var $tokImg = $(this);
+		activeDragState = {
+			type: 'relocateToken',
+			slotIdx: selectedMarketTokenSlot,
+			wildlife: placedTokenFirstWildlife,
+			pointerId: e.pointerId,
+			startX: e.clientX,
+			startY: e.clientY,
+			started: false,
+			$sourceEl: $tokImg,
+			$originHex: $tokImg.closest('.mapTileContainer'),
+			$ghost: null,
+			ghostW: 60,
+			ghostH: 60,
+			$hoveredTarget: null
+		};
+	});
+
+	// 3. PointerMove (shared for Tile, RelocateTile, Token & RelocateToken drag)
 	$(document).on('pointermove', function (e) {
 		if (!activeDragState) return;
 		if (activeDragState.pointerId !== undefined && e.pointerId !== activeDragState.pointerId) return;
@@ -6102,6 +6216,29 @@ function initDragAndDrop() {
 				}).append($relocClone);
 				$('body').append($relocGhost);
 				activeDragState.$ghost = $relocGhost;
+				activeDragState.$sourceEl.addClass('mp-dragging-source');
+			} else if (activeDragState.type === 'relocateToken') {
+				// Highlight all valid placed tiles for this wildlife (excluding currently occupied ones)
+				$('.wildlifeTokenPotential').removeAttr('wildlifetokenpotentialtype').removeClass('wildlifeTokenPotential');
+				$('.mapTileContainer.placedTile:not(.placedToken) .tileContainer').each(function () {
+					var thisTilesWildlife = $(this).attr('wildlife') || '';
+					if (thisTilesWildlife.split(' ').indexOf(activeDragState.wildlife) !== -1) {
+						$(this).parent().addClass('wildlifeTokenPotential');
+						$(this).parent().attr('wildlifeTokenPotentialType', activeDragState.wildlife);
+					}
+				});
+
+				var tokRect = activeDragState.$sourceEl[0].getBoundingClientRect();
+				var rSize = tokRect.width > 16 ? tokRect.width : 60;
+				activeDragState.ghostW = rSize;
+				activeDragState.ghostH = rSize;
+
+				var $ghostRelocTok = $('<div class="mp-drag-ghost-token"><img src="img/tokens/' + activeDragState.wildlife + 'Active.png" alt="" /></div>').css({
+					width: rSize + 'px',
+					height: rSize + 'px'
+				});
+				$('body').append($ghostRelocTok);
+				activeDragState.$ghost = $ghostRelocTok;
 				activeDragState.$sourceEl.addClass('mp-dragging-source');
 			} else if (activeDragState.type === 'token') {
 				selectMarketTokenForPlacement(activeDragState.slotIdx, { suppressNoValidModal: true });
@@ -6182,6 +6319,8 @@ function initDragAndDrop() {
 			} else if (state.type === 'relocateTile') {
 				$('.mapTileContainer.potentialPlacement').removeClass('potentialPlacement');
 				$('.validPlacement').remove();
+			} else if (state.type === 'relocateToken') {
+				$('.wildlifeTokenPotential').removeAttr('wildlifetokenpotentialtype').removeClass('wildlifeTokenPotential');
 			}
 			return;
 		}
@@ -6217,6 +6356,17 @@ function initDragAndDrop() {
 				// Dropped on invalid spot inside map -> keep in current hex
 				$('.mapTileContainer.potentialPlacement').removeClass('potentialPlacement');
 				$('.validPlacement').remove();
+			}
+		} else if (state.type === 'relocateToken') {
+			var $overMarketTok = findDropTargetAtPoint(e.clientX, e.clientY, '#tileTokenContainer');
+			var $overMapTok = findDropTargetAtPoint(e.clientX, e.clientY, '#mapContainer');
+			$('.wildlifeTokenPotential').removeAttr('wildlifetokenpotentialtype').removeClass('wildlifeTokenPotential');
+
+			if ($dropHex && $dropHex.length && $dropHex.attr('id') !== placedTokenFirstHexID) {
+				relocateFirstPlacedTokenToHex($dropHex);
+			} else if (($overMarketTok && $overMarketTok.length) || !$overMapTok) {
+				// Dragged back to market choices or outside map -> undo token placement!
+				undoFirstPlacedToken();
 			}
 		} else if (state.type === 'token') {
 			if ($dropHex && $dropHex.length) {
