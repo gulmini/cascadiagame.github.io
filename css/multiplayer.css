@@ -422,11 +422,13 @@ body:not(.mp-not-my-turn) .tokenTileContainer:not(.inactive):not(.natureCubeClea
 	cursor: grabbing;
 }
 
-.tileContainer.mp-tile-locked-in-turn {
+.tileContainer.mp-tile-locked-in-turn,
+.tokenContainer.mp-token-locked-in-turn {
 	opacity: 0.42 !important;
 	pointer-events: none;
 }
 
+body:not(.mp-not-my-turn) .tokenTileContainer:not(.inactive):not(.natureCubeClearTokens) .tokenContainer:not(.mp-token-locked-in-turn),
 .tokenContainer.mp-token-selectable,
 .tokenContainer.mp-active-token-slot {
 	cursor: grab !important;
@@ -434,8 +436,18 @@ body:not(.mp-not-my-turn) .tokenTileContainer:not(.inactive):not(.natureCubeClea
 	opacity: 1 !important;
 }
 
+body:not(.mp-not-my-turn) .tokenTileContainer:not(.inactive):not(.natureCubeClearTokens) .tokenContainer:not(.mp-token-locked-in-turn):active,
 .tokenContainer.mp-token-selectable:active,
 .tokenContainer.mp-active-token-slot:active {
+	cursor: grabbing !important;
+}
+
+.mapTileContainer .tileContainer.lockedIn {
+	cursor: grab !important;
+	touch-action: none;
+}
+
+.mapTileContainer .tileContainer.lockedIn:active {
 	cursor: grabbing !important;
 }
 
