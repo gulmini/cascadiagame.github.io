@@ -136,6 +136,7 @@ var turnTokenPlaced = false;
 var placedTokenFirstHexID = null;
 var placedTokenFirstWildlife = '';
 var placedTokenFirstWasKeystone = false;
+var pendingKeystoneNature = 0; // Segnalini Natura guadagnati da tessere chiave, accreditati solo a fine turno
 var usedNatureTokenForMismatch = false;
 var justFinishedDrag = false;
 var activeDragState = null;
@@ -5086,6 +5087,7 @@ function renderMultiplayerGame(state, options) {
 	placedTokenFirstHexID = null;
 	placedTokenFirstWildlife = '';
 	placedTokenFirstWasKeystone = false;
+	pendingKeystoneNature = 0;
 	usedNatureTokenForMismatch = false;
 	selectedMarketTileSlot = null;
 	selectedMarketTokenSlot = null;
@@ -5223,7 +5225,9 @@ async function completeMultiplayerTurn() {
 
 	var updatedState = JSON.parse(JSON.stringify(currentGameState));
 
-	// 1. Save my updated board & nature tokens
+	// 1. Save my updated board & nature tokens (accredita ora i Segnalini Natura da tessere chiave)
+	natureCubesNum += pendingKeystoneNature;
+	pendingKeystoneNature = 0;
 	updatedState[getMyBoardKey()] = serializeMapDataToBoard(mapData);
 	updatedState[getMyNatureKey()] = natureCubesNum;
 
@@ -5674,7 +5678,7 @@ function undoFirstPlacedToken() {
 	}
 
 	if (placedTokenFirstWasKeystone) {
-		natureCubesNum = Math.max(0, natureCubesNum - 1);
+		pendingKeystoneNature = Math.max(0, pendingKeystoneNature - 1);
 	}
 
 	turnTokenPlaced = false;
@@ -5751,11 +5755,9 @@ function relocateFirstPlacedTokenToHex($newHex) {
 
 	// Adjust keystone Segnalino Natura if keystone status changed
 	if (placedTokenFirstWasKeystone && !newIsKeystone) {
-		natureCubesNum = Math.max(0, natureCubesNum - 1);
-		updateNatureCubesNum(false);
+		pendingKeystoneNature = Math.max(0, pendingKeystoneNature - 1);
 	} else if (!placedTokenFirstWasKeystone && newIsKeystone) {
-		natureCubesNum++;
-		updateNatureCubesNum(false);
+		pendingKeystoneNature++;
 	}
 
 	placedTokenFirstHexID = newHexID;
@@ -5955,10 +5957,10 @@ function finalizeTokenPlacementOnHex($hexEl, fromDrag) {
 	}
 
 	if (keystoneTile) {
+		// Il Segnalino Natura della tessera chiave viene accreditato solo a fine turno
+		pendingKeystoneNature++;
+		$('#lastActionBar').text('Tessera chiave: guadagnerai 1 Segnalino Natura a fine turno.');
 		setTimeout(function () {
-			natureCubesNum++;
-			updateNatureCubesNum(false);
-
 			var tileParentOffest = $('#' + chosenTokenTileID + ' .activeToken, #' + chosenTokenTileID + ' .placedWildlifeToken').first().offset();
 			if (tileParentOffest) {
 				$('body').append('<div id="earnedNatureTokenContainer"><img class="earnedNatureToken" src="img/tokens/nature-token.png" /><p class="plusOneText">+1</p></div>');
