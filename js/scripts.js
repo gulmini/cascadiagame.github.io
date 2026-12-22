@@ -143,7 +143,7 @@ function isMyTurn() {
 	);
 }
 
-$(window).resize(function() {
+$(window).on('resize orientationchange', function() {
 	checkScreenWidth();
 	if (currentGameState && myPlayerNumber) {
 		renderOpponentBoards(currentGameState);
@@ -206,19 +206,30 @@ $(document).keydown(function(e){
 		return;
 	}
 
+	if (rotateTileAllowed == true) {
+		if (e.which == 81) {
+			rotateTileCounterClockwiseFunction();
+			return false;
+		} else if (e.which == 69) {
+			rotateTileClockwiseFunction();
+			return false;
+		} else if (e.which == 82) {
+			if (e.shiftKey) {
+				rotateTileCounterClockwiseFunction();
+			} else {
+				rotateTileClockwiseFunction();
+			}
+			return false;
+		}
+	}
+
 	if(!lockMap) {
 		lockMap = true;
 		setTimeout(function(){
 			lockMap = false;
 		}, 220);
 
-		if (e.which == 81 && rotateTileAllowed == true) { 
-			rotateTileCounterClockwiseFunction();
-			return false;
-		} else if (e.which == 69 && rotateTileAllowed == true) { 
-			rotateTileClockwiseFunction();
-			return false;
-		} else if (e.which == 37 || e.which == 65) { 
+		if (e.which == 37 || e.which == 65) { 
 			if(mapStats.directionStatus.left == 'unlocked') {
 				processMapMovement('left');
 				return false;
@@ -5076,8 +5087,8 @@ function renderReadOnlyBoardIntoCanvas(boardDict, canvasSelector) {
 	var padding = 28;
 	var scaleX = (vpW - padding * 2) / contentW;
 	var scaleY = (vpH - padding * 2) / contentH;
-	var scale = Math.min(scaleX, scaleY, 0.95);
-	if (scale < 0.22) scale = 0.22;
+	var scale = Math.min(scaleX, scaleY, 1.0);
+	if (scale < 0.12) scale = 0.12;
 
 	var offsetX = (vpW - contentW * scale) / 2;
 	var offsetY = (vpH - contentH * scale) / 2;
@@ -5130,6 +5141,7 @@ function renderOpponentBoards(state) {
 	$('#opponentPanelTileCount').text(Object.keys(oppBoard).length);
 	$('#opponentPanelNature').text(oppNature || 0);
 	$('#opponentPanelScore').text(oppScore);
+	$('#opponentPanelScoreStat').toggle(Boolean(state.gameOver));
 
 	renderReadOnlyBoardIntoCanvas(oppBoard, '#opponentMiniMapCanvas');
 	if ($('#opponentFullMapContainer').is(':visible')) {
@@ -5151,10 +5163,12 @@ function updateMultiplayerHud(state) {
 	$('#p1TurnsLeft').text(state.turnsLeftPlayer1);
 	$('#p1NatureTokens').text(state.natureTokensPlayer1);
 	$('#p1Score').text(p1Score);
+	$('#p1ScoreStat').toggle(Boolean(state.gameOver || myPlayerNumber === 1));
 
 	$('#p2TurnsLeft').text(state.turnsLeftPlayer2);
 	$('#p2NatureTokens').text(state.natureTokensPlayer2);
 	$('#p2Score').text(p2Score);
+	$('#p2ScoreStat').toggle(Boolean(state.gameOver || myPlayerNumber === 2));
 
 	$('#p1RelationTag').text(myPlayerNumber === 1 ? 'TU' : 'AVVERSARIO')
 		.toggleClass('mp-tag-me', myPlayerNumber === 1);
@@ -5511,14 +5525,16 @@ async function openRoleSelectionScreen() {
 					'<strong>Partita terminata</strong><br>' +
 					'Player 1: ' + p1s + ' pt — Player 2: ' + p2s + ' pt'
 				);
+				$('#roleP1Meta').text('Turni: ' + remoteState.turnsLeftPlayer1 + ' · Punti: ' + p1s);
+				$('#roleP2Meta').text('Turni: ' + remoteState.turnsLeftPlayer2 + ' · Punti: ' + p2s);
 			} else {
 				$('#roomStatusSummary').html(
 					'<strong>Partita in corso</strong> — Turno di <strong>Player ' + remoteState.currentPlayer + '</strong><br>' +
 					'Turni rimasti: P1 (' + remoteState.turnsLeftPlayer1 + ') · P2 (' + remoteState.turnsLeftPlayer2 + ')'
 				);
+				$('#roleP1Meta').text('Turni: ' + remoteState.turnsLeftPlayer1 + ' · Pigne: ' + (remoteState.natureTokensPlayer1 || 0));
+				$('#roleP2Meta').text('Turni: ' + remoteState.turnsLeftPlayer2 + ' · Pigne: ' + (remoteState.natureTokensPlayer2 || 0));
 			}
-			$('#roleP1Meta').text('Turni: ' + remoteState.turnsLeftPlayer1 + ' · Punti: ' + p1s);
-			$('#roleP2Meta').text('Turni: ' + remoteState.turnsLeftPlayer2 + ' · Punti: ' + p2s);
 			$('#roleNewGameBtn').show();
 		} else {
 			currentGameState = null;
