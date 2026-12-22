@@ -1192,7 +1192,7 @@ function clearAnyTokensWithNatureCube() {
 
 	// add the "Clear Selected Tokens" to the #tileTokenContainer (the element which holds all of the individual .tokenTileContainer elements)
 	// By default it is disabled since there are no chosen tokens to replace
-	$('#tileTokenContainer').append('<button id="confirmClearSelectedTokens" class="button is-success" disabled="disabled">Clear Tokens</button><button id="selectAllTokensToClear" class="button is-info">Select All</button>');
+	$('#tileTokenContainer').append('<button id="confirmClearSelectedTokens" class="button is-success" disabled="disabled">Sostituisci</button><button id="selectAllTokensToClear" class="button is-info">Seleziona tutti</button>');
 
 	// add the is-active class to the modal that instructs the player to first the tile that they want to place
 	$('#natureCubesClearAnyNumberOfTokensModal').addClass('is-active');
@@ -2169,7 +2169,7 @@ function checkDuplicateTokens() {
 		// the modal thaty explains this rule is now activated
 		$('#allDuplicateTokensModal').addClass('is-active');
 		// the ".duplicateWildlifeText" span in the explanation is updated to hold the actual wildlife name of the token that is duplicated 4 times
-		$('.duplicateWildlifeText').html(uniqueTokens[0]);
+		$('.duplicateWildlifeText').html(translateWildlifeName(uniqueTokens[0]));
 		// similarly, the duplicated token image is also inserted into the instructions
 		var duplicateImgContainer = '<img class="duplicateTokenExample" src="img/tokens/' + uniqueTokens[0] + 'Inactive.png" />';
 		$('#allDuplicateTokensModal .modal-content .notification #duplicateImgContainer').html(duplicateImgContainer);
@@ -2293,7 +2293,7 @@ function removeDuplicateTokens(duplicateAmount) {
 			// there is the risk that more duplicates will be generated, so the checkDuplicateTokens(); function is run again
 			checkDuplicateTokens();
 			updateNatureCubesNum(true);
-			syncMarketTokensAfterReplacement('Player ' + myPlayerNumber + ' ha sostituito 4 token fauna nel mercato.');
+			syncMarketTokensAfterReplacement('Giocatore ' + myPlayerNumber + ' ha sostituito 4 segnalini fauna nel mercato.');
 		}, 2400);
 	} else if(duplicateAmount == 3) {
 
@@ -2407,7 +2407,7 @@ function removeDuplicateTokens(duplicateAmount) {
 			// in case more duplicates are generated, run the function again
 			checkDuplicateTokens();
 			updateNatureCubesNum(true);
-			syncMarketTokensAfterReplacement('Player ' + myPlayerNumber + ' ha sostituito 3 token duplicati nel mercato.');
+			syncMarketTokensAfterReplacement('Giocatore ' + myPlayerNumber + ' ha sostituito 3 segnalini duplicati nel mercato.');
 		}, 2000);
 
 	}
@@ -2493,7 +2493,7 @@ function removeNatureCubeChosenTokens() {
 
 		$('#confirmClearSelectedTokens').remove();
 		$('#selectAllTokensToClear').remove();
-		syncMarketTokensAfterReplacement('Player ' + myPlayerNumber + ' ha usato una Pigna per rinnovare i token del mercato.');
+		syncMarketTokensAfterReplacement('Giocatore ' + myPlayerNumber + ' ha usato un Segnalino Natura per rinnovare i segnalini del mercato.');
 
 	}, timeDelayPerToken[parseInt(timeDelayPerToken.length) - 1])	
 
@@ -2714,12 +2714,12 @@ function generateMap() {
 
 	mapHTML += '<div id="placedTileOptions">';
 
-	mapHTML += '<button id="cancelTilePlacement" class="button is-danger nonNatureCubeButton">Cancel</button>';
-	mapHTML += '<button id="confirmTilePlacement" class="button is-success nonNatureCubeButton">Confirm</button>';
-	mapHTML += '<button id="cancelNatureCubeTilePlacement" class="button is-danger natureCubeButton">Cancel</button>';
-	mapHTML += '<button id="confirmNatureCubeTilePlacement" class="button is-success natureCubeButton">Confirm</button>';
-	mapHTML += '<button id="rotateTileCounterclockwise" class="button is-link">Rotate Counterclockwise</button>';
-	mapHTML += '<button id="rotateTileClockwise" class="button is-primary">Rotate Clockwise</button>';
+	mapHTML += '<button id="cancelTilePlacement" class="button is-danger nonNatureCubeButton">Annulla</button>';
+	mapHTML += '<button id="confirmTilePlacement" class="button is-success nonNatureCubeButton">Conferma</button>';
+	mapHTML += '<button id="cancelNatureCubeTilePlacement" class="button is-danger natureCubeButton">Annulla</button>';
+	mapHTML += '<button id="confirmNatureCubeTilePlacement" class="button is-success natureCubeButton">Conferma</button>';
+	mapHTML += '<button id="rotateTileCounterclockwise" class="button is-link">Ruota antiorario</button>';
+	mapHTML += '<button id="rotateTileClockwise" class="button is-primary">Ruota orario (R)</button>';
 	
 	mapHTML += '</div>';
 
@@ -2882,13 +2882,13 @@ function activateTokenPlacement(mode) {
 			// this condition is met if the player is currently carrying out a normal token placement (NOT NATURE CUBE)
 
 			$('#noValidPlacementModal').addClass('is-active');
-			$('#noValidPlacementModal .modal-content .notification .invalidWildlifeText').html(currentChosenWildlife);
+			$('#noValidPlacementModal .modal-content .notification .invalidWildlifeText').html(translateWildlifeName(currentChosenWildlife));
 			$('#noValidPlacementModal .modal-content .notification .invalidTokenImg').html('<img class="removedToken" src="img/tokens/' + currentChosenWildlife + 'Inactive.png" alt=""><img class="removeTokenRedCross" src="img/cross.png" />');
 	
 		} else if($('.tokenTileContainer.potentialNatureCube').length) {
 			// this condition is met if the player is currently carrying out a NATURE CUBE token placement 
 			$('#noValidPlacementNatureCubeModal').addClass('is-active');
-			$('#noValidPlacementNatureCubeModal .modal-content .notification .invalidWildlifeText').html(currentChosenWildlife);
+			$('#noValidPlacementNatureCubeModal .modal-content .notification .invalidWildlifeText').html(translateWildlifeName(currentChosenWildlife));
 			$('#noValidPlacementNatureCubeModal .modal-content .notification .invalidTokenImg').html('<img class="removedToken" src="img/tokens/' + currentChosenWildlife + 'Inactive.png" alt=""><img class="removeTokenRedCross" src="img/cross.png" />');
 	
 		}
@@ -3036,7 +3036,7 @@ function endOfGameSetup() {
 						</tr>
 					</tbody>
 				</table>
-				<p id="finalScore">Final score: <span class="has-text-weight-bold"><span id="scoreVal">0</span> points</span></p>
+				<p id="finalScore">Punteggio finale: <span class="has-text-weight-bold"><span id="scoreVal">0</span> punti</span></p>
 			</div>
 
 			<div id="bear-finalScoringContainer" class="largeWildlifeFinalScoringInfo finalScoringItem inactiveScoringItem">
@@ -4717,6 +4717,31 @@ function indexOfMax(arr) {
    Cascadia 1v1 Multiplayer Controller & Firebase REST Sync
    ========================================================= */
 
+function translateWildlifeName(w) {
+	var map = {
+		bear: 'Orso',
+		elk: 'Alce',
+		fox: 'Volpe',
+		hawk: 'Falco',
+		salmon: 'Salmone'
+	};
+	return map[w] || w;
+}
+
+function renderNatureTokenIconsHTML(count) {
+	var n = parseInt(count, 10) || 0;
+	if (n <= 0) return '';
+	var shown = Math.min(n, 8);
+	var html = '';
+	for (let i = 0; i < shown; i++) {
+		html += '<img class="mp-nature-chip" src="img/tokens/nature-token.png" alt="Segnalino Natura" />';
+	}
+	if (n > shown) {
+		html += '<span class="mp-nature-extra">+' + (n - shown) + '</span>';
+	}
+	return html;
+}
+
 function getMyBoardKey() {
 	return myPlayerNumber === 1 ? 'boardPlayer1' : 'boardPlayer2';
 }
@@ -5010,7 +5035,7 @@ function createNewMultiplayerGameState() {
 		scorePlayer2: scores.scorePlayer2,
 		duplicatesClearedThisTurn: false,
 		gameOver: false,
-		lastAction: 'Nuova partita 1v1 iniziata! Tocca a Player 1.',
+		lastAction: 'Nuova partita 1v1 iniziata! Tocca a Giocatore 1.',
 		updatedAt: Date.now()
 	};
 }
@@ -5136,10 +5161,11 @@ function renderOpponentBoards(state) {
 	var oppScoreObj = oppNum === 1 ? state.scorePlayer1 : state.scorePlayer2;
 	var oppScore = oppScoreObj && typeof oppScoreObj.total === 'number' ? oppScoreObj.total : 0;
 
-	$('#opponentPanelName').text('Player ' + oppNum);
-	$('#opponentFullMapLabel').text('Player ' + oppNum);
+	$('#opponentPanelName').text('Giocatore ' + oppNum);
+	$('#opponentFullMapLabel').text('Giocatore ' + oppNum);
 	$('#opponentPanelTileCount').text(Object.keys(oppBoard).length);
 	$('#opponentPanelNature').text(oppNature || 0);
+	$('#opponentPanelNatureIcons').html(renderNatureTokenIconsHTML(oppNature || 0));
 	$('#opponentPanelScore').text(oppScore);
 	$('#opponentPanelScoreStat').toggle(Boolean(state.gameOver));
 
@@ -5156,19 +5182,21 @@ function updateMultiplayerHud(state) {
 	var p1Score = state.scorePlayer1 && typeof state.scorePlayer1.total === 'number' ? state.scorePlayer1.total : 0;
 	var p2Score = state.scorePlayer2 && typeof state.scorePlayer2.total === 'number' ? state.scorePlayer2.total : 0;
 
-	$('#myRoleBadge').text('Sei: Player ' + myPlayerNumber);
-	$('#tabMyPlayerLabel').text('Player ' + myPlayerNumber);
-	$('#tabOpponentPlayerLabel').text('Player ' + oppNum);
+	$('#myRoleBadge').text('Sei: Giocatore ' + myPlayerNumber);
+	$('#tabMyPlayerLabel').text('Giocatore ' + myPlayerNumber);
+	$('#tabOpponentPlayerLabel').text('Giocatore ' + oppNum);
 
 	$('#p1TurnsLeft').text(state.turnsLeftPlayer1);
 	$('#p1NatureTokens').text(state.natureTokensPlayer1);
+	$('#p1NatureIcons').html(renderNatureTokenIconsHTML(state.natureTokensPlayer1));
 	$('#p1Score').text(p1Score);
-	$('#p1ScoreStat').toggle(Boolean(state.gameOver || myPlayerNumber === 1));
+	$('#p1ScoreStat').toggle(Boolean(state.gameOver));
 
 	$('#p2TurnsLeft').text(state.turnsLeftPlayer2);
 	$('#p2NatureTokens').text(state.natureTokensPlayer2);
+	$('#p2NatureIcons').html(renderNatureTokenIconsHTML(state.natureTokensPlayer2));
 	$('#p2Score').text(p2Score);
-	$('#p2ScoreStat').toggle(Boolean(state.gameOver || myPlayerNumber === 2));
+	$('#p2ScoreStat').toggle(Boolean(state.gameOver));
 
 	$('#p1RelationTag').text(myPlayerNumber === 1 ? 'TU' : 'AVVERSARIO')
 		.toggleClass('mp-tag-me', myPlayerNumber === 1);
@@ -5188,10 +5216,10 @@ function updateMultiplayerHud(state) {
 		$('#turnStatusText').text('Partita Terminata!');
 	} else if (state.currentPlayer === myPlayerNumber) {
 		$banner.addClass('mp-turn-mine');
-		$('#turnStatusText').text('È il tuo turno! (Player ' + myPlayerNumber + ')');
+		$('#turnStatusText').text('È il tuo turno! (Giocatore ' + myPlayerNumber + ')');
 	} else {
 		$banner.addClass('mp-turn-wait');
-		$('#turnStatusText').text('Turno di Player ' + state.currentPlayer + ' — In attesa...');
+		$('#turnStatusText').text('Turno di Giocatore ' + state.currentPlayer + ' — In attesa...');
 	}
 
 	$('#lastActionBar').text(state.lastAction || '');
@@ -5215,12 +5243,12 @@ function renderEndGameComparison(state) {
 
 	var headline = 'Pareggio! (' + s1.total + ' - ' + s2.total + ')';
 	if (s1.total > s2.total) {
-		headline = 'Vince Player 1! (' + s1.total + ' a ' + s2.total + ')';
+		headline = 'Vince Giocatore 1! (' + s1.total + ' a ' + s2.total + ')';
 	} else if (s2.total > s1.total) {
-		headline = 'Vince Player 2! (' + s2.total + ' a ' + s1.total + ')';
+		headline = 'Vince Giocatore 2! (' + s2.total + ' a ' + s1.total + ')';
 	} else if (state.natureTokensPlayer1 !== state.natureTokensPlayer2) {
 		var tieWinner = state.natureTokensPlayer1 > state.natureTokensPlayer2 ? 1 : 2;
-		headline = 'Vince Player ' + tieWinner + ' allo spareggio Pigne! (' + s1.total + ' - ' + s2.total + ')';
+		headline = 'Vince Giocatore ' + tieWinner + ' allo spareggio Segnalini Natura! (' + s1.total + ' - ' + s2.total + ')';
 	}
 
 	$('#mpWinnerHeadline').text(headline);
@@ -5230,7 +5258,7 @@ function renderEndGameComparison(state) {
 	}
 
 	var html = '<table class="mp-score-table">';
-	html += '<thead><tr><th>Categoria</th><th>Player 1' + (myPlayerNumber === 1 ? ' (Tu)' : '') + '</th><th>Player 2' + (myPlayerNumber === 2 ? ' (Tu)' : '') + '</th></tr></thead>';
+	html += '<thead><tr><th>Categoria</th><th>Giocatore 1' + (myPlayerNumber === 1 ? ' (Tu)' : '') + '</th><th>Giocatore 2' + (myPlayerNumber === 2 ? ' (Tu)' : '') + '</th></tr></thead>';
 	html += '<tbody>';
 	html += row('Orsi', s1.wildlife.bear, s2.wildlife.bear);
 	html += row('Alci', s1.wildlife.elk, s2.wildlife.elk);
@@ -5244,7 +5272,7 @@ function renderEndGameComparison(state) {
 	html += row('Paludi (corridoio + bonus)', s1.habitats.swamp + ' (+' + s1.habitatBonus.swamp + ')', s2.habitats.swamp + ' (+' + s2.habitatBonus.swamp + ')');
 	html += row('Fiumi/Laghi (corridoio + bonus)', s1.habitats.lake + ' (+' + s1.habitatBonus.lake + ')', s2.habitats.lake + ' (+' + s2.habitatBonus.lake + ')');
 	html += row('Subtotale Habitat + Bonus', s1.habitats.subtotal + s1.habitatBonus.subtotal, s2.habitats.subtotal + s2.habitatBonus.subtotal, 'mp-score-subtotal');
-	html += row('Pigne rimaste (Nature Tokens)', s1.natureTokens, s2.natureTokens);
+	html += row('<img class="mp-nature-icon" src="img/tokens/nature-token.png" alt="Segnalino Natura" /> Segnalini Natura rimasti', s1.natureTokens, s2.natureTokens);
 	html += row('PUNTEGGIO TOTALE', s1.total, s2.total, 'mp-score-total');
 	html += '</tbody></table>';
 
@@ -5377,7 +5405,7 @@ async function syncMarketTokensAfterReplacement(actionDescription) {
 	);
 	updatedState.scorePlayer1 = scores.scorePlayer1;
 	updatedState.scorePlayer2 = scores.scorePlayer2;
-	updatedState.lastAction = actionDescription || ('Player ' + myPlayerNumber + ' ha aggiornato i token del mercato.');
+	updatedState.lastAction = actionDescription || ('Giocatore ' + myPlayerNumber + ' ha aggiornato i segnalini del mercato.');
 
 	currentGameState = updatedState;
 	updateMultiplayerHud(currentGameState);
@@ -5462,7 +5490,7 @@ async function completeMultiplayerTurn() {
 		var nextPlayer = myPlayerNumber === 1 ? 2 : 1;
 		var nextTurns = nextPlayer === 1 ? updatedState.turnsLeftPlayer1 : updatedState.turnsLeftPlayer2;
 		updatedState.currentPlayer = nextTurns > 0 ? nextPlayer : myPlayerNumber;
-		updatedState.lastAction = 'Player ' + myPlayerNumber + ' ha completato il turno. Tocca a Player ' + updatedState.currentPlayer + '.';
+		updatedState.lastAction = 'Giocatore ' + myPlayerNumber + ' ha completato il turno. Tocca a Giocatore ' + updatedState.currentPlayer + '.';
 	}
 
 	try {
@@ -5523,17 +5551,17 @@ async function openRoleSelectionScreen() {
 			if (remoteState.gameOver) {
 				$('#roomStatusSummary').html(
 					'<strong>Partita terminata</strong><br>' +
-					'Player 1: ' + p1s + ' pt — Player 2: ' + p2s + ' pt'
+					'Giocatore 1: ' + p1s + ' pt — Giocatore 2: ' + p2s + ' pt'
 				);
 				$('#roleP1Meta').text('Turni: ' + remoteState.turnsLeftPlayer1 + ' · Punti: ' + p1s);
 				$('#roleP2Meta').text('Turni: ' + remoteState.turnsLeftPlayer2 + ' · Punti: ' + p2s);
 			} else {
 				$('#roomStatusSummary').html(
-					'<strong>Partita in corso</strong> — Turno di <strong>Player ' + remoteState.currentPlayer + '</strong><br>' +
-					'Turni rimasti: P1 (' + remoteState.turnsLeftPlayer1 + ') · P2 (' + remoteState.turnsLeftPlayer2 + ')'
+					'<strong>Partita in corso</strong> — Turno di <strong>Giocatore ' + remoteState.currentPlayer + '</strong><br>' +
+					'Turni rimasti: G1 (' + remoteState.turnsLeftPlayer1 + ') · G2 (' + remoteState.turnsLeftPlayer2 + ')'
 				);
-				$('#roleP1Meta').text('Turni: ' + remoteState.turnsLeftPlayer1 + ' · Pigne: ' + (remoteState.natureTokensPlayer1 || 0));
-				$('#roleP2Meta').text('Turni: ' + remoteState.turnsLeftPlayer2 + ' · Pigne: ' + (remoteState.natureTokensPlayer2 || 0));
+				$('#roleP1Meta').text('Turni: ' + remoteState.turnsLeftPlayer1 + ' · Segnalini Natura: ' + (remoteState.natureTokensPlayer1 || 0));
+				$('#roleP2Meta').text('Turni: ' + remoteState.turnsLeftPlayer2 + ' · Segnalini Natura: ' + (remoteState.natureTokensPlayer2 || 0));
 			}
 			$('#roleNewGameBtn').show();
 		} else {
@@ -5556,7 +5584,7 @@ async function openRoleSelectionScreen() {
 async function enterGameAsPlayer(playerNum) {
 	myPlayerNumber = playerNum;
 	$('#selectPlayer1Btn, #selectPlayer2Btn').attr('disabled', 'disabled');
-	$('#roomStatusSummary').text('Ingresso come Player ' + playerNum + '...');
+	$('#roomStatusSummary').text('Ingresso come Giocatore ' + playerNum + '...');
 
 	try {
 		var state = await window.CascadiaSync.pullGameState();

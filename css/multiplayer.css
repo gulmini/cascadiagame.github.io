@@ -293,6 +293,7 @@ body.authLocked #container {
 
 .mp-player-stats {
 	display: flex;
+	align-items: center;
 	gap: 14px;
 	font-size: 0.88rem;
 	color: #4b5563;
@@ -301,6 +302,99 @@ body.authLocked #container {
 
 .mp-player-stats strong {
 	color: #111827;
+}
+
+/* Segnalini Natura icon & visual chips */
+.mp-nature-stat,
+.mp-nature-inline {
+	display: inline-flex !important;
+	align-items: center;
+	gap: 5px;
+	flex-wrap: wrap;
+}
+
+.mp-nature-icon {
+	width: 22px;
+	height: 22px;
+	object-fit: contain;
+	vertical-align: middle;
+	flex-shrink: 0;
+}
+
+.mp-nature-icons {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	margin-left: 2px;
+}
+
+.mp-nature-chip {
+	width: 18px;
+	height: 18px;
+	object-fit: contain;
+	display: inline-block;
+	filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+}
+
+/* Flexible layout for Italian game buttons & counters */
+#turnsAndNatureTokenContainer {
+	width: auto !important;
+	padding-left: 0 !important;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 18px;
+}
+
+#turnsAndNatureTokenContainer p {
+	float: none !important;
+	margin: 0 !important;
+}
+
+#gameButtonsContainer {
+	width: auto !important;
+	height: auto !important;
+	padding-left: 0 !important;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+#gameButtonsContainer .button {
+	float: none !important;
+	margin: 0 !important;
+}
+
+#mapContainer #placedTileOptions {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 10px;
+	padding: 14px 16px !important;
+}
+
+#mapContainer #placedTileOptions .button {
+	margin-right: 0 !important;
+}
+
+.modal-card-foot .modalButtonsToCenter {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+	width: 100%;
+}
+
+#confirmClearSelectedTokens,
+#selectAllTokensToClear {
+	width: 106px;
+	font-size: 0.78rem;
+	padding-left: 6px;
+	padding-right: 6px;
 }
 
 .mp-last-action {
