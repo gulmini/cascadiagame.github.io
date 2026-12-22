@@ -16,11 +16,12 @@
 		})(window, document, 'script', 'dataLayer', 'GTM-WJSFCW5');</script>
 	<!-- End Google Tag Manager -->
 
-	<title>Cascadia</title>
+	<title>Cascadia — Multiplayer 1v1</title>
 
 	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.8.0/css/bulma.min.css">
 	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma-extensions@4.0.0/dist/css/bulma-extensions.min.css">
 	<link rel="stylesheet" type="text/css" href="css/styles.css">
+	<link rel="stylesheet" type="text/css" href="css/multiplayer.css">
 
 	<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 	<link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
@@ -45,7 +46,52 @@
 
 </head>
 
-<body>
+<body class="authLocked">
+
+	<!-- Auth Overlay (oscura il gioco finché l'accesso non riesce) -->
+	<div id="authOverlay" class="mp-overlay" role="dialog" aria-modal="true" aria-labelledby="authOverlayTitle">
+		<div class="mp-overlay-card">
+			<img class="mp-overlay-logo" src="img/title-main.png" alt="Cascadia" />
+			<h2 id="authOverlayTitle" class="mp-overlay-title">Partita Privata 1v1</h2>
+			<p class="mp-overlay-subtitle">Inserisci la password condivisa per accedere alla partita.</p>
+			<form id="authForm" class="mp-auth-form" autocomplete="off">
+				<div class="field">
+					<div class="control">
+						<input id="authPasswordInput" class="input is-medium" type="password" placeholder="Password" required autocomplete="current-password" autofocus />
+					</div>
+				</div>
+				<p id="authErrorMessage" class="mp-error-message" role="alert" style="display:none;"></p>
+				<button id="authSubmitBtn" type="submit" class="button is-success is-medium is-fullwidth">
+					Entra nella partita
+				</button>
+			</form>
+		</div>
+	</div>
+
+	<!-- Role Selection Overlay (scelta Player 1 o Player 2 dopo il login) -->
+	<div id="roleSelectionOverlay" class="mp-overlay" role="dialog" aria-modal="true" style="display:none;">
+		<div class="mp-overlay-card mp-role-card">
+			<img class="mp-overlay-logo" src="img/title-main.png" alt="Cascadia" />
+			<h2 class="mp-overlay-title">Scegli il tuo ruolo</h2>
+			<div id="roomStatusSummary" class="mp-room-status">
+				Caricamento stato partita...
+			</div>
+			<div class="mp-role-buttons">
+				<button id="selectPlayer1Btn" type="button" class="button is-primary is-medium mp-role-btn" data-player="1">
+					<span class="mp-role-btn-title">Player 1</span>
+					<span id="roleP1Meta" class="mp-role-btn-meta">Giocatore 1</span>
+				</button>
+				<button id="selectPlayer2Btn" type="button" class="button is-link is-medium mp-role-btn" data-player="2">
+					<span class="mp-role-btn-title">Player 2</span>
+					<span id="roleP2Meta" class="mp-role-btn-meta">Giocatore 2</span>
+				</button>
+			</div>
+			<div class="mp-role-footer">
+				<button id="roleRefreshBtn" type="button" class="button is-small is-light">Aggiorna stato</button>
+				<button id="roleNewGameBtn" type="button" class="button is-small is-warning is-light" style="display:none;">Nuova Partita (Reset)</button>
+			</div>
+		</div>
+	</div>
 
 	<!-- Google Tag Manager (noscript) -->
 	<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-WJSFCW5" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
@@ -101,6 +147,71 @@
 		</div>
 
 		<div id="gameLayer" class="layer">
+
+			<!-- Multiplayer 1v1 HUD -->
+			<div id="multiplayerHud">
+				<div class="mp-hud-top">
+					<div class="mp-hud-left">
+						<span id="myRoleBadge" class="mp-badge mp-badge-role">Sei: Player 1</span>
+						<button id="switchRoleBtn" type="button" class="button is-small is-light">Cambia ruolo</button>
+					</div>
+					<div id="turnStatusBanner" class="mp-turn-banner mp-turn-wait">
+						<span class="mp-turn-dot"></span>
+						<span id="turnStatusText">Connessione in corso...</span>
+					</div>
+					<div class="mp-hud-right">
+						<span id="syncStatusIndicator" class="mp-sync-pill mp-sync-synced">Sincronizzato</span>
+						<button id="newGameBtn" type="button" class="button is-small is-warning">Nuova Partita</button>
+					</div>
+				</div>
+
+				<div class="mp-players-strip">
+					<div id="playerCard1" class="mp-player-card">
+						<div class="mp-player-card-head">
+							<span class="mp-player-name">Player 1</span>
+							<span id="p1RelationTag" class="mp-tag"></span>
+							<span id="p1TurnTag" class="mp-tag mp-tag-active" style="display:none;">TURNO</span>
+						</div>
+						<div class="mp-player-stats">
+							<span>Turni: <strong id="p1TurnsLeft">20</strong></span>
+							<span>Pigne: <strong id="p1NatureTokens">0</strong></span>
+							<span>Punti: <strong id="p1Score">0</strong></span>
+						</div>
+					</div>
+					<div id="playerCard2" class="mp-player-card">
+						<div class="mp-player-card-head">
+							<span class="mp-player-name">Player 2</span>
+							<span id="p2RelationTag" class="mp-tag"></span>
+							<span id="p2TurnTag" class="mp-tag mp-tag-active" style="display:none;">TURNO</span>
+						</div>
+						<div class="mp-player-stats">
+							<span>Turni: <strong id="p2TurnsLeft">20</strong></span>
+							<span>Pigne: <strong id="p2NatureTokens">0</strong></span>
+							<span>Punti: <strong id="p2Score">0</strong></span>
+						</div>
+					</div>
+				</div>
+
+				<div id="lastActionBar" class="mp-last-action"></div>
+
+				<div id="boardViewTabs" class="mp-board-tabs">
+					<button id="tabMyBoard" type="button" class="mp-tab-btn is-active" data-view="mine">
+						La mia plancia (<span id="tabMyPlayerLabel">Player 1</span>)
+					</button>
+					<button id="tabOpponentBoard" type="button" class="mp-tab-btn" data-view="opponent">
+						Plancia Avversario (<span id="tabOpponentPlayerLabel">Player 2</span> — Sola lettura)
+					</button>
+				</div>
+			</div>
+
+			<!-- End Game 1v1 Scoreboard Panel -->
+			<div id="mpEndGameBanner" class="mp-endgame-panel" style="display:none;">
+				<div class="mp-endgame-header">
+					<h3 id="mpWinnerHeadline" class="mp-endgame-title">Partita Terminata!</h3>
+					<button id="mpEndGameNewGameBtn" type="button" class="button is-success is-small">Nuova Partita</button>
+				</div>
+				<div id="mpScoreComparisonTableWrapper"></div>
+			</div>
 
 			<div id="allEndGameScoringCategories">
 
@@ -264,6 +375,11 @@
 
 			<div id="mapContainer" class="hideWhenShowingGoalsMobile hideWhenShowingGoalsTablet"></div>
 
+			<div id="opponentFullMapContainer" class="mp-readonly-fullmap hideWhenShowingGoalsMobile hideWhenShowingGoalsTablet" style="display:none;">
+				<div class="mp-readonly-ribbon">Sola lettura — Plancia di <span id="opponentFullMapLabel">Player 2</span></div>
+				<div id="opponentFullMapCanvas" class="mp-readonly-canvas"></div>
+			</div>
+
 			<div id="mobileMapNavContainer" class="hideWhenShowingGoalsMobile">
 				<div class="zoomOptions">
 					<img zoomType="zoomIn" class="zoomIn zoomOption inactiveZoom" src="img/zoomIn-inactive.png" alt="Zoom In Image" />
@@ -307,6 +423,25 @@
 			</div>
 
 			<div class="clearDiv"></div>
+
+			<!-- Always-visible Scaled Opponent Board (Read-Only) -->
+			<div id="opponentBoardSection" class="mp-opponent-section hideWhenShowingGoalsMobile hideWhenShowingGoalsTablet">
+				<div class="mp-opponent-section-head">
+					<div class="mp-opponent-section-title">
+						<span>Plancia Avversario — <strong id="opponentPanelName">Player 2</strong></span>
+						<span class="mp-readonly-pill">Sola lettura</span>
+					</div>
+					<div class="mp-opponent-section-meta">
+						<span>Tessere: <strong id="opponentPanelTileCount">3</strong></span>
+						<span>Pigne: <strong id="opponentPanelNature">0</strong></span>
+						<span>Punti: <strong id="opponentPanelScore">0</strong></span>
+						<button id="toggleOpponentExpandBtn" type="button" class="button is-small is-light">Ingrandisci sopra</button>
+					</div>
+				</div>
+				<div id="opponentMiniMapViewport" class="mp-opponent-viewport">
+					<div id="opponentMiniMapCanvas" class="mp-readonly-canvas"></div>
+				</div>
+			</div>
 
 		</div>
 
@@ -592,6 +727,25 @@
 		</div>
 	</div>
 
+	<div id="newGameConfirmModal" class="modal">
+		<div class="modal-background closableModalBackground"></div>
+		<div class="modal-card">
+			<header class="modal-card-head">
+				<p class="modal-card-title">Nuova Partita 1v1</p>
+				<button class="delete closeModalTrigger" aria-label="close" title="Chiudi"></button>
+			</header>
+			<section class="modal-card-body">
+				<p>Vuoi davvero iniziare una <strong>Nuova Partita</strong>? Lo stato attuale condiviso su Firebase verrà resettato per entrambi i giocatori con nuove tessere iniziali e un nuovo mercato.</p>
+			</section>
+			<footer class="modal-card-foot">
+				<div class="modalButtonsToCenter">
+					<button type="button" class="button is-light closeModalTrigger">Annulla</button>
+					<button id="confirmNewGameBtn" type="button" class="button is-warning">Conferma Nuova Partita</button>
+				</div>
+			</footer>
+		</div>
+	</div>
+
 	<script type="module" src="https://unpkg.com/ionicons@5.0.0/dist/ionicons/ionicons.esm.js"></script>
 	<script nomodule="" src="https://unpkg.com/ionicons@5.0.0/dist/ionicons/ionicons.js"></script>
 
@@ -599,6 +753,7 @@
 	<script type="text/javascript" src="https://ajax.googleapis.com/ajax/libs/jquery/3.2.1/jquery.min.js"></script>
 
 	<script type="text/javascript" src="js/data.js"></script>
+	<script type="text/javascript" src="js/firebase-sync.js"></script>
 	<script type="text/javascript" src="js/scripts.js"></script>
 	<script type="text/javascript" src="js/image-preloader.js"></script>
 

@@ -124,8 +124,30 @@ var currentView = 'desktop';
 
 var rulesURL = 'https://drive.google.com/file/d/1fY8-__M2f0QSxvBi0P2oycG6F0l1yJiI/view';
 
+// Multiplayer 1v1 State
+var myPlayerNumber = null; // 1 or 2
+var currentGameState = null;
+var lastRenderedGameId = null;
+var activeBoardView = 'mine'; // 'mine' or 'opponent'
+var isFinishingTurn = false;
+var selectedMarketTileSlot = null;
+var selectedMarketTokenSlot = null;
+
+function isMyTurn() {
+	return Boolean(
+		currentGameState &&
+		!currentGameState.gameOver &&
+		myPlayerNumber &&
+		currentGameState.currentPlayer === myPlayerNumber &&
+		!isFinishingTurn
+	);
+}
+
 $(window).resize(function() {
 	checkScreenWidth();
+	if (currentGameState && myPlayerNumber) {
+		renderOpponentBoards(currentGameState);
+	}
 });
 
 function checkScreenWidth(){
@@ -168,16 +190,21 @@ function checkScreenWidth(){
 }
 
 $(document).ready(function(){
-	let subTitleText = $('#setupLayer.layer .subtitle.is-6').html();
-	setupTiles(46); // Enter total number of tiles to be used in game as argument
-	setupTokens();
-	// setupScoringGoals(scoringGoalMode); //all or beginner
-	updateNextTurn('setup');
 	checkScreenWidth();
-
+	initMultiplayerAuthAndUI();
 })
 
 $(document).keydown(function(e){
+
+	if ($(e.target).is('input, textarea, select')) {
+		return;
+	}
+	if ($('#authOverlay').is(':visible') || $('#roleSelectionOverlay').is(':visible')) {
+		return;
+	}
+	if (activeBoardView !== 'mine' || !$('#gameLayer').is(':visible')) {
+		return;
+	}
 
 	if(!lockMap) {
 		lockMap = true;
@@ -375,6 +402,7 @@ $(document).on(touchEvent,'#mobileGameInstructionsButton',function(){
 });
 
 $(document).on(touchEvent,'#replaceDuplicateTokens:not([disabled])',function(){
+	if (!isMyTurn()) return;
 
 	// in case the player has already clicked a tile+token container to start the vanilla tile placement process - undo all of the active states before processing wwith the naturew cube process.
 	deactivateChosenTile();
@@ -393,6 +421,7 @@ $(document).on(touchEvent,'#goalsContainer .goalScoringThumbnailContainer',funct
 });
 
 $(document).on(touchEvent,'.useNatureCube.button:not([disabled])',function(){
+	if (!isMyTurn()) return;
 	// in case the player has already clicked a tile+token container to start the vanilla tile placement process - undo all of the active states before processing wwith the naturew cube process.
 	deactivateChosenTile();
 
@@ -400,11 +429,13 @@ $(document).on(touchEvent,'.useNatureCube.button:not([disabled])',function(){
 });
 
 $(document).on(touchEvent,'#confirmReplacingDuplicates',function(){
+	if (!isMyTurn()) return;
 	$('.modal.is-active').removeClass('is-active');
 	removeDuplicateTokens(3);
 });
 
 $(document).on(touchEvent,'#confirmReplacingFourDuplicates',function(){
+	if (!isMyTurn()) return;
 	$('.modal.is-active').removeClass('is-active');
 	removeDuplicateTokens(4);
 });
@@ -523,7 +554,13 @@ $(document).on(touchEvent,'.mapNavigation .navArrow',function(){
 });
 
 $(document).on(touchEvent,'.tokenTileContainer:not(.chosenTokenTileContainer):not(.inactive):not(.potentialNatureCube):not(.natureCubeClearTokens)',function(){
+	if (!isMyTurn()) return;
 	// Click on one of the four possible tile+token pairings to activate that container and show possible placemenets on the map
+
+	// Track which market slot (0..3) was chosen for both tile and token
+	var chosenSlot = parseInt($(this).attr('tokentilenum'), 10);
+	selectedMarketTileSlot = chosenSlot;
+	selectedMarketTokenSlot = chosenSlot;
 
 	// remove the previous active container class (if another container had been previously selected)
 	$('.chosenTokenTileContainer').removeClass('chosenTokenTileContainer');
@@ -561,6 +598,7 @@ $(document).on('mouseleave','.mapTileContainer.potentialPlacement',function(){
 });
 
 $(document).on(touchEvent,'.mapTileContainer.potentialPlacement',function(){
+	if (!isMyTurn()) return;
 
 	if($('.mapTileContainer.potentialPlacement .tileContainer').length) {
 
@@ -632,6 +670,7 @@ $(document).on('mouseleave','.mapTileContainer.potentialNatureCubeTilePlacement'
 });
 
 $(document).on(touchEvent,'.mapTileContainer.potentialNatureCubeTilePlacement',function(){
+	if (!isMyTurn()) return;
 
 	if($('.mapTileContainer.potentialNatureCubeTilePlacement .tileContainer').length) {
 
@@ -669,6 +708,7 @@ $(document).on(touchEvent,'.mapTileContainer.potentialNatureCubeTilePlacement',f
 		// adding the showOptions class to the #placedTileOptions element causes it to slideUp for the user to view the options, such as rotating the tile, confirming the placement, or cancelling the placement
 		$('#mapContainer #placedTileOptions').addClass('showOptions');
 		$('.mobileTilePlacementOptions.inactiveTileOptions').addClass('activeTileOptions').removeClass('inactiveTileOptions');
+		rotateTileAllowed = true;
 	}, 300)
 
 })
@@ -713,6 +753,8 @@ $(document).on(touchEvent,'#mobileMapNavContainer .mobileTilePlacementOptions.ac
 
 
 $(document).on(touchEvent,'.tokenTileContainer.potentialNatureCube.natureCubeToken .tokenContainer:not(.chosenNatureCubeToken)',function(){
+	if (!isMyTurn()) return;
+	selectedMarketTokenSlot = parseInt($(this).parent().attr('tokentilenum'), 10);
 	//This code runs when the player has chosen to use a nature cube, has already placed a tile, and is now clicking the available tokens in order to select it to place
 
 	// The .wildlifeTokenPotential class is assgined to the map hexes in order to preview a token on a hex that is a valid placement
@@ -862,6 +904,8 @@ $(document).on('mouseleave','.mapTileContainer.placedTile.wildlifeTokenPotential
 })
 
 $(document).on(touchEvent,'.mapTileContainer.placedTile.wildlifeTokenPotential',function(){
+	if (!isMyTurn()) return;
+	isFinishingTurn = true;
 
 	temporarilyLockMap(1000);
 
@@ -1085,6 +1129,7 @@ $(document).on(touchEvent,'.mapTileContainer.placedTile.wildlifeTokenPotential',
 
 
 $(document).on(touchEvent,'#natureCubePickAnyTileToken',function(){
+	if (!isMyTurn()) return;
 	// This code is actioned once a player has clicked the "Nature Cube" button AND clicked the "Use Nature Cube" confirmation button
 
 	// Show the nature cube related buttons in the tile placement options box (which will only be displayed once a tile has been placed), and hide the non-nature cube related buttons
@@ -1111,10 +1156,12 @@ $(document).on(touchEvent,'#natureCubePickAnyTileToken',function(){
 })
 
 $(document).on(touchEvent,'#natureCubeClearAnyTokens',function(){
+	if (!isMyTurn()) return;
 	clearAnyTokensWithNatureCube();
 })
 
 $(document).on(touchEvent,'#natureCubeClearSomeTokens',function(){
+	if (!isMyTurn()) return;
 	clearAnyTokensWithNatureCube();
 })
 
@@ -1210,6 +1257,7 @@ function selectAllTokensToClearFunction(){
 }
 
 $(document).on(touchEvent,'#natureCubeClearAllTokens',function(){
+	if (!isMyTurn()) return;
 	// Remove a nature cube and run the updateNatureCubesNum() function to update the amount of nature cubes available displayed on the button
 	natureCubesNum--;
 	// the false is to signify to NOT deactivate the button, since the player is still taking their turn at this point
@@ -1226,6 +1274,8 @@ $(document).on(touchEvent,'#natureCubeClearAllTokens',function(){
 
 
 $(document).on(touchEvent,'.tokenTileContainer.potentialNatureCube.natureCubeTile .tileContainer',function(){
+	if (!isMyTurn()) return;
+	selectedMarketTileSlot = parseInt($(this).parent().attr('tokentilenum'), 10);
 	// this code runs when the player clicks one of the available displayed tiles WHILE in the Nature Cube mode
 
 	// if there was a previously chosen nature cube tile, remove the following two classes, and remove the previously generated .selectedTileOutline element (the yellow hex border) in order to reset the previous choice
@@ -1276,11 +1326,15 @@ $(document).on(touchEvent,'#cancelInvalidNatureCubeTokenPlacement',function(){
 })
 
 $(document).on(touchEvent,'#confirmInvalidTokenPlacement',function(){
+	if (!isMyTurn()) return;
+	isFinishingTurn = true;
 	// once the player has been warned that the currently chosen token cannot be placed anywhere and will be removed from the game, if they decide to proceed, the following function is run
 	confirmInvalidTokenPlacementFunction();
 })
 
 $(document).on(touchEvent,'#confirmInvalidNatureCubeTokenPlacement',function(){
+	if (!isMyTurn()) return;
+	isFinishingTurn = true;
 	// once the player has been warned that the currently chosen token (THROUGH THE NATURE CUBE PROCESS) cannot be placed anywhere and will be removed from the game, if they decide to proceed, the following function is run
 	confirmInvalidNatureCubeTokenPlacementFunction();
 })
@@ -1458,7 +1512,7 @@ function confirmTilePlacement() {
 					// now the code updates the details in that entry with the new information from the placed tile
 
 					mapData[i][j].placedTile = true;
-					mapData[i][j].rotation = confirmedTileRotation;
+					mapData[i][j].rotation = parseInt(confirmedTileRotation, 10) || 0;
 
 					for (let k = 0; k < confirmedTileHabitats.length; k++) {
 						mapData[i][j].habitats.push(confirmedTileHabitats[k]);
@@ -1510,6 +1564,8 @@ function cancelTilePlacement(mode) {
 	$('.validPlacement').fadeOut();
     
     if(mode == 'normalTile') {
+        selectedMarketTileSlot = null;
+        selectedMarketTokenSlot = null;
         // remove the .chosenTokenTileContainer class since the user has reset which tile has been chosen
         $('.chosenTokenTileContainer').removeClass('chosenTokenTileContainer');
 
@@ -1525,6 +1581,7 @@ function cancelTilePlacement(mode) {
         checkDuplicateTokens();
 
     } else if(mode == 'natureCubeTile') {
+        selectedMarketTileSlot = null;
         // remove the .chosenNatureCubeTileParent + the .chosenNatureCubeTile classes since the user has reset which tile has been chosen
         $('.chosenNatureCubeTileParent').removeClass('chosenNatureCubeTileParent');
         $('.chosenNatureCubeTile').removeClass('chosenNatureCubeTile');
@@ -1614,6 +1671,7 @@ function confirmInvalidNatureCubeTokenPlacementFunction() {
 }
 
 function undoTilePlacementFunction() {
+	if (!isMyTurn()) return;
 
 	temporarilyLockMap(1000);
 
@@ -1680,6 +1738,8 @@ function undoTilePlacementFunction() {
 
 		setTimeout(function(){
 			// remove the .chosenTokenTileContainer and the .inactive classes ready for the player to choose a different tile+token combination
+			selectedMarketTileSlot = null;
+			selectedMarketTokenSlot = null;
 			$('.tokenTileContainer.chosenTokenTileContainer').removeClass('chosenTokenTileContainer');
 			$('.inactive').removeClass('inactive');
 
@@ -1734,6 +1794,8 @@ function undoTilePlacementFunction() {
 			$('.inactive').removeClass('inactive');
 
 			// the .chosenNatureCubeTileParent class is removed, since after undoing the tile placement - no tile has been selected yet
+			selectedMarketTileSlot = null;
+			selectedMarketTokenSlot = null;
 			$('.chosenNatureCubeTileParent').removeClass('chosenNatureCubeTileParent');
 
 			// remove the .chosenNatureCubeToken JUST IN CASE the user had already selected a token before clicking the Undo Last Tile Placement button
@@ -1774,6 +1836,10 @@ function updateNatureCubesNum(activateButton){
 }
 
 function removeSoloTilesTokens(){
+	// In 2-player multiplayer mode there is no solo Yeti removal;
+	// complete the active player's turn, refill taken slot(s), switch turns, and push to Firebase.
+	completeMultiplayerTurn();
+	return;
 
 	if(turnsLeft == 1) {
 		endOfGameNotification();
@@ -2066,6 +2132,10 @@ function checkDuplicateTokens() {
 	// disable the "replaceDuplicateTokens" button
 	$('#replaceDuplicateTokens').attr('disabled', 'disabled');
 
+	if (!isMyTurn()) {
+		return;
+	}
+
 	// the global variable "displayedTokens" is reset
 	displayedTokens = [];
 
@@ -2073,6 +2143,10 @@ function checkDuplicateTokens() {
 	$('.tokenTileContainer').each(function(){
 		displayedTokens.push($(this).find('.tokenContainer').attr('wildlifetoken'));
 	})
+
+	if (displayedTokens.length < 4) {
+		return;
+	}
 
 	// applying the Set call eliminates all duplicates in the "displayedTokens" variable
 	let uniqueTokens = [...new Set(displayedTokens)];
@@ -2208,6 +2282,7 @@ function removeDuplicateTokens(duplicateAmount) {
 			// there is the risk that more duplicates will be generated, so the checkDuplicateTokens(); function is run again
 			checkDuplicateTokens();
 			updateNatureCubesNum(true);
+			syncMarketTokensAfterReplacement('Player ' + myPlayerNumber + ' ha sostituito 4 token fauna nel mercato.');
 		}, 2400);
 	} else if(duplicateAmount == 3) {
 
@@ -2321,6 +2396,7 @@ function removeDuplicateTokens(duplicateAmount) {
 			// in case more duplicates are generated, run the function again
 			checkDuplicateTokens();
 			updateNatureCubesNum(true);
+			syncMarketTokensAfterReplacement('Player ' + myPlayerNumber + ' ha sostituito 3 token duplicati nel mercato.');
 		}, 2000);
 
 	}
@@ -2406,6 +2482,7 @@ function removeNatureCubeChosenTokens() {
 
 		$('#confirmClearSelectedTokens').remove();
 		$('#selectAllTokensToClear').remove();
+		syncMarketTokensAfterReplacement('Player ' + myPlayerNumber + ' ha usato una Pigna per rinnovare i token del mercato.');
 
 	}, timeDelayPerToken[parseInt(timeDelayPerToken.length) - 1])	
 
@@ -2554,7 +2631,7 @@ function generateMap() {
 
 				mapHTML += '<div class="tileContainer" '
 	
-				if(mapData[i][j].habitats.length == 1) {``
+				if(mapData[i][j].habitats.length == 1) {
 					mapHTML+= 'habitats="' + mapData[i][j].habitats[0] + '" ';
 				} else if(mapData[i][j].habitats.length == 2) {
 					mapHTML+= 'habitats="' + mapData[i][j].habitats[0] + ' ' + mapData[i][j].habitats[1] + '" ';
@@ -2571,12 +2648,13 @@ function generateMap() {
 							mapHTML += mapData[i][j].wildlife[k];
 						}
 					}
+					mapHTML += '" ';
 				}
 				
-				mapHTML += '" tilewildlife="' + mapData[i][j].wildlife.length + '" tilerotation="' + mapData[i][j].rotation + '">'
+				mapHTML += 'tilewildlife="' + mapData[i][j].wildlife.length + '" tilerotation="' + mapData[i][j].rotation + '">'
 
 				if(mapData[i][j].habitats.length == 1) {
-					mapHTML +=  '<img class="habitatTile" src="img/tiles/' + mapData[i][j].habitats + '.png" style="transform: rotate(' + mapData[i][j].rotation + 'deg);">';
+					mapHTML +=  '<img class="habitatTile" src="img/tiles/' + mapData[i][j].habitats[0] + '.png" style="transform: rotate(' + mapData[i][j].rotation + 'deg);">';
 				} else {
 					mapHTML +=  '<img class="habitatTile" src="img/tiles/' + mapData[i][j].habitats[0] + '+' + mapData[i][j].habitats[1] + '.png" style="transform: rotate(' + mapData[i][j].rotation + 'deg);">';
 				}
@@ -2596,7 +2674,7 @@ function generateMap() {
 			}
 
 			if(mapData[i][j].placedToken) {
-				mapHTML += '<img class="placedWildlifeToken" src="img/tokens/' + mapData[i][j].placedToken + 'Active.png" />';
+				mapHTML += '<img class="placedWildlifeToken" wildlife="' + mapData[i][j].placedToken + '" src="img/tokens/' + mapData[i][j].placedToken + 'Active.png" />';
 			}
 
 			mapHTML += '</div>';
@@ -3655,7 +3733,7 @@ function calculateBearTokenScoring() {
 					}
 				}
 				if(potentialTokenIDs.length == 2) {
-					if(confirmedBearPairs <= 4) confirmedBearPairs++;
+					if(confirmedBearPairs < 4) confirmedBearPairs++;
 				}
 			}
 			usedTokenIDs.push(...potentialTokenIDs);
@@ -3712,7 +3790,7 @@ function calculateElkTokenScoring() {
 
 		for (let i = 0; i < confirmedElkLines.length; i++) {		
 			
-			let elkInLineNum = confirmedElkLines[i].length;
+			let elkInLineNum = Math.min(confirmedElkLines[i].length, 4);
 			tokenScoring.elk.totalScore += elkScoringValues[elkInLineNum];
 		}
 	}
@@ -4622,4 +4700,967 @@ function indexOfMax(arr) {
     }
 
     return maxIndex;
+}
+
+/* =========================================================
+   Cascadia 1v1 Multiplayer Controller & Firebase REST Sync
+   ========================================================= */
+
+function getMyBoardKey() {
+	return myPlayerNumber === 1 ? 'boardPlayer1' : 'boardPlayer2';
+}
+
+function getOpponentBoardKey() {
+	return myPlayerNumber === 1 ? 'boardPlayer2' : 'boardPlayer1';
+}
+
+function getMyTurnsKey() {
+	return myPlayerNumber === 1 ? 'turnsLeftPlayer1' : 'turnsLeftPlayer2';
+}
+
+function getMyNatureKey() {
+	return myPlayerNumber === 1 ? 'natureTokensPlayer1' : 'natureTokensPlayer2';
+}
+
+function getOpponentNumber() {
+	return myPlayerNumber === 1 ? 2 : 1;
+}
+
+function createEmptyMapData() {
+	let numRows = mapLimits.down - mapLimits.up + 1;
+	let numColumns = mapLimits.right - mapLimits.left + 1;
+	let freshMap = [];
+	mapRowsColumnsIndexes = { rows: {}, columns: {} };
+
+	for (let i = 0, j = mapLimits.up; i < numRows; i++, j++) {
+		mapRowsColumnsIndexes.rows['row' + j] = i;
+		freshMap[i] = [];
+		for (let k = 0, l = mapLimits.left; k < numColumns; k++, l++) {
+			mapRowsColumnsIndexes.columns['column' + l] = k;
+			freshMap[i][k] = {
+				row: j,
+				column: l,
+				placedTile: false,
+				habitats: [],
+				wildlife: [],
+				placedToken: false,
+				rotation: 0
+			};
+		}
+	}
+	return freshMap;
+}
+
+function createInitialBoardDict(startingTileIndex) {
+	var startingMapHexIDs = ['row-20-column-20', 'row-21-column-19', 'row-21-column-20'];
+	var trio = startingTiles[startingTileIndex];
+	var board = {};
+
+	for (let i = 0; i < 3; i++) {
+		var parts = startingMapHexIDs[i].split('-');
+		var r = parseInt(parts[1], 10);
+		var c = parseInt(parts[3], 10);
+		board[startingMapHexIDs[i]] = {
+			row: r,
+			column: c,
+			habitats: trio[i].habitats.slice(),
+			wildlife: trio[i].wildlife.slice(),
+			rotation: trio[i].rotation,
+			placedToken: false
+		};
+	}
+
+	return board;
+}
+
+function deserializeBoardIntoMapData(boardDict) {
+	mapData = createEmptyMapData();
+	mapStats.tileExtremes = {
+		row: { top: 0, bottom: -1 },
+		column: { left: 1, right: 0 }
+	};
+
+	if (!boardDict || typeof boardDict !== 'object') {
+		return;
+	}
+
+	var keys = Object.keys(boardDict);
+	for (let idx = 0; idx < keys.length; idx++) {
+		var cell = boardDict[keys[idx]];
+		if (!cell || typeof cell.row !== 'number' || typeof cell.column !== 'number') {
+			continue;
+		}
+		var rIdx = mapRowsColumnsIndexes.rows['row' + cell.row];
+		var cIdx = mapRowsColumnsIndexes.columns['column' + cell.column];
+		if (rIdx === undefined || cIdx === undefined) {
+			continue;
+		}
+		mapData[rIdx][cIdx] = {
+			row: cell.row,
+			column: cell.column,
+			placedTile: true,
+			habitats: Array.isArray(cell.habitats) ? cell.habitats.slice() : [],
+			wildlife: Array.isArray(cell.wildlife) ? cell.wildlife.slice() : [],
+			placedToken: cell.placedToken ? cell.placedToken : false,
+			rotation: parseInt(cell.rotation, 10) || 0
+		};
+
+		var rowDelta = mapStats.centerRow - cell.row;
+		var colDelta = mapStats.centerColumn - cell.column;
+		if (rowDelta > mapStats.tileExtremes.row.top) mapStats.tileExtremes.row.top = rowDelta;
+		if (rowDelta < mapStats.tileExtremes.row.bottom) mapStats.tileExtremes.row.bottom = rowDelta;
+		if (colDelta > mapStats.tileExtremes.column.left) mapStats.tileExtremes.column.left = colDelta;
+		if (colDelta < mapStats.tileExtremes.column.right) mapStats.tileExtremes.column.right = colDelta;
+	}
+}
+
+function serializeMapDataToBoard(data) {
+	var board = {};
+	for (let i = 0; i < data.length; i++) {
+		for (let j = 0; j < data[i].length; j++) {
+			var cell = data[i][j];
+			if (cell && cell.placedTile) {
+				var key = 'row-' + cell.row + '-column-' + cell.column;
+				board[key] = {
+					row: cell.row,
+					column: cell.column,
+					habitats: Array.isArray(cell.habitats) ? cell.habitats.slice() : [],
+					wildlife: Array.isArray(cell.wildlife) ? cell.wildlife.slice() : [],
+					rotation: parseInt(cell.rotation, 10) || 0,
+					placedToken: cell.placedToken ? cell.placedToken : false
+				};
+			}
+		}
+	}
+	return board;
+}
+
+function resetScoringGlobals() {
+	allPlacedTiles = {};
+	allPlacedTokens = {};
+	habitatMatches = {
+		desert: { placedTiles: 0, tilesWithMatchedHabitats: [], finalSets: [], largestSet: 0 },
+		forest: { placedTiles: 0, tilesWithMatchedHabitats: [], finalSets: [], largestSet: 0 },
+		lake: { placedTiles: 0, tilesWithMatchedHabitats: [], finalSets: [], largestSet: 0 },
+		mountain: { placedTiles: 0, tilesWithMatchedHabitats: [], finalSets: [], largestSet: 0 },
+		swamp: { placedTiles: 0, tilesWithMatchedHabitats: [], finalSets: [], largestSet: 0 }
+	};
+	tokenScoring = {
+		bear: { totalScore: 0 },
+		elk: { totalScore: 0 },
+		fox: { totalScore: 0 },
+		hawk: { totalScore: 0 },
+		salmon: { totalScore: 0 }
+	};
+	allElkTokens = [];
+	usedElkTokenIDs = [];
+	potentialElkLines = [];
+	confirmedElkLines = [];
+	potentialElkLineStartingTokens = { 'E': [], 'SE': [], 'SW': [] };
+	sharedElkTokenIDs = {};
+	allLineDetails = {};
+	usedSalmonTokenIDs = [];
+	potentialSalmonTokenIDs = [];
+	confirmedSalmonRuns = [];
+	currentSalmonRunIDs = [];
+	forwardsAndBackwardsSalmonRunIDs = [];
+}
+
+function computeSinglePlayerRawScore(boardDict, natureTokensCount) {
+	var prevMapData = mapData;
+	var prevMapIndexes = mapRowsColumnsIndexes;
+	var prevExtremes = JSON.parse(JSON.stringify(mapStats.tileExtremes));
+
+	try {
+		resetScoringGlobals();
+		deserializeBoardIntoMapData(boardDict);
+		processPlacedTilesAndTokens();
+		calculateBearTokenScoring();
+		calculateElkTokenScoring();
+		calculateFoxTokenScoring();
+		calculateHawkTokenScoring();
+		calculateSalmonTokenScoring();
+
+		var w = {
+			bear: tokenScoring.bear.totalScore || 0,
+			elk: tokenScoring.elk.totalScore || 0,
+			fox: tokenScoring.fox.totalScore || 0,
+			hawk: tokenScoring.hawk.totalScore || 0,
+			salmon: tokenScoring.salmon.totalScore || 0
+		};
+		w.subtotal = w.bear + w.elk + w.fox + w.hawk + w.salmon;
+
+		var h = {
+			mountain: habitatMatches.mountain.largestSet || 0,
+			forest: habitatMatches.forest.largestSet || 0,
+			desert: habitatMatches.desert.largestSet || 0,
+			swamp: habitatMatches.swamp.largestSet || 0,
+			lake: habitatMatches.lake.largestSet || 0
+		};
+		h.subtotal = h.mountain + h.forest + h.desert + h.swamp + h.lake;
+
+		return {
+			wildlife: w,
+			habitats: h,
+			natureTokens: parseInt(natureTokensCount, 10) || 0
+		};
+	} finally {
+		mapData = prevMapData;
+		mapRowsColumnsIndexes = prevMapIndexes;
+		mapStats.tileExtremes = prevExtremes;
+	}
+}
+
+function computeBothPlayersScores(board1, nature1, board2, nature2) {
+	var s1 = computeSinglePlayerRawScore(board1, nature1);
+	var s2 = computeSinglePlayerRawScore(board2, nature2);
+
+	var habKeys = ['mountain', 'forest', 'desert', 'swamp', 'lake'];
+	s1.habitatBonus = { mountain: 0, forest: 0, desert: 0, swamp: 0, lake: 0, subtotal: 0 };
+	s2.habitatBonus = { mountain: 0, forest: 0, desert: 0, swamp: 0, lake: 0, subtotal: 0 };
+
+	// Official 2-player Cascadia habitat majority bonuses:
+	// Strictly largest (> 0): +2 pts; Tie (> 0): +1 pt each; Smaller or 0: 0 pts.
+	for (let i = 0; i < habKeys.length; i++) {
+		var hk = habKeys[i];
+		var v1 = s1.habitats[hk];
+		var v2 = s2.habitats[hk];
+		if (v1 > v2 && v1 > 0) {
+			s1.habitatBonus[hk] = 2;
+		} else if (v2 > v1 && v2 > 0) {
+			s2.habitatBonus[hk] = 2;
+		} else if (v1 === v2 && v1 > 0) {
+			s1.habitatBonus[hk] = 1;
+			s2.habitatBonus[hk] = 1;
+		}
+		s1.habitatBonus.subtotal += s1.habitatBonus[hk];
+		s2.habitatBonus.subtotal += s2.habitatBonus[hk];
+	}
+
+	s1.total = s1.wildlife.subtotal + s1.habitats.subtotal + s1.habitatBonus.subtotal + s1.natureTokens;
+	s2.total = s2.wildlife.subtotal + s2.habitats.subtotal + s2.habitatBonus.subtotal + s2.natureTokens;
+
+	return {
+		scorePlayer1: s1,
+		scorePlayer2: s2
+	};
+}
+
+function createNewMultiplayerGameState() {
+	// Deep-clone tiles and shuffle; 2-player game uses 40 turns total + 4 initial = 44 tiles
+	var tilesCopy = JSON.parse(JSON.stringify(tiles));
+	shuffle(tilesCopy);
+	var gameTiles = tilesCopy.slice(0, 44);
+
+	// 100 wildlife tokens (20 each), shuffled
+	var tokenPool = [];
+	for (var wKey in tokenNums) {
+		if (tokenNums.hasOwnProperty(wKey)) {
+			for (let i = 0; i < tokenNums[wKey]; i++) {
+				tokenPool.push(wKey);
+			}
+		}
+	}
+	shuffle(tokenPool);
+
+	var market = [];
+	for (let i = 0; i < 4; i++) {
+		var tileObj = gameTiles.shift();
+		if (tileObj.habitats.length === 2) {
+			tileObj.rotation = randomRotation();
+		}
+		var tok = tokenPool.shift();
+		market.push({
+			tile: tileObj,
+			token: tok
+		});
+	}
+
+	// Pick two distinct starting habitat trios for Player 1 and Player 2
+	var starterIndices = shuffle([0, 1, 2, 3, 4]);
+	var boardPlayer1 = createInitialBoardDict(starterIndices[0]);
+	var boardPlayer2 = createInitialBoardDict(starterIndices[1]);
+
+	var scores = computeBothPlayersScores(boardPlayer1, 0, boardPlayer2, 0);
+
+	return {
+		gameId: 'game_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+		currentPlayer: 1,
+		turnsLeftPlayer1: 20,
+		turnsLeftPlayer2: 20,
+		market: market,
+		tileBag: gameTiles,
+		tokenBag: tokenPool,
+		boardPlayer1: boardPlayer1,
+		boardPlayer2: boardPlayer2,
+		natureTokensPlayer1: 0,
+		natureTokensPlayer2: 0,
+		scorePlayer1: scores.scorePlayer1,
+		scorePlayer2: scores.scorePlayer2,
+		duplicatesClearedThisTurn: false,
+		gameOver: false,
+		lastAction: 'Nuova partita 1v1 iniziata! Tocca a Player 1.',
+		updatedAt: Date.now()
+	};
+}
+
+function isValidGameState(state) {
+	return Boolean(
+		state &&
+		typeof state === 'object' &&
+		Array.isArray(state.market) &&
+		state.market.length === 4 &&
+		state.boardPlayer1 &&
+		state.boardPlayer2
+	);
+}
+
+function renderMarketFromState(state) {
+	$('#tileTokenContainer').removeClass('finalScoring natureCubeTempDimensions').empty();
+	displayedTokens = [];
+
+	if (!state || !Array.isArray(state.market)) {
+		return;
+	}
+
+	var marketHTML = '';
+	for (let k = 0; k < state.market.length; k++) {
+		var slot = state.market[k];
+		if (!slot || !slot.tile || !slot.token) continue;
+		displayedTokens.push(slot.token);
+		marketHTML += '<div class="tokenTileContainer" tokentilenum="' + k + '">';
+		marketHTML += generateDisplayTile(slot.tile);
+		marketHTML += '<div class="tokenContainer" wildlifetoken="' + slot.token + '">';
+		marketHTML += '<img class="token" src="img/tokens/' + slot.token + '.png" />';
+		marketHTML += '</div>';
+		marketHTML += '</div>';
+	}
+
+	$('#tileTokenContainer').append(marketHTML);
+}
+
+function renderReadOnlyBoardIntoCanvas(boardDict, canvasSelector) {
+	var $canvas = $(canvasSelector);
+	if (!$canvas.length) return;
+	$canvas.empty();
+
+	if (!boardDict || typeof boardDict !== 'object') return;
+	var entries = Object.values(boardDict);
+	if (!entries.length) return;
+
+	var TILE_W = 100;
+	var TILE_H = 115;
+	var COL_STEP = 99;
+	var ROW_STEP = 86;
+	var ODD_OFFSET = 49;
+
+	var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+	var positioned = [];
+
+	for (let i = 0; i < entries.length; i++) {
+		var cell = entries[i];
+		var x = cell.column * COL_STEP + (Math.abs(cell.row) % 2 === 1 ? ODD_OFFSET : 0);
+		var y = cell.row * ROW_STEP;
+		if (x < minX) minX = x;
+		if (x + TILE_W > maxX) maxX = x + TILE_W;
+		if (y < minY) minY = y;
+		if (y + TILE_H > maxY) maxY = y + TILE_H;
+		positioned.push({ cell: cell, x: x, y: y });
+	}
+
+	var contentW = Math.max(maxX - minX, TILE_W);
+	var contentH = Math.max(maxY - minY, TILE_H);
+
+	var vpW = $canvas.width() || 720;
+	var vpH = $canvas.height() || 300;
+	var padding = 28;
+	var scaleX = (vpW - padding * 2) / contentW;
+	var scaleY = (vpH - padding * 2) / contentH;
+	var scale = Math.min(scaleX, scaleY, 0.95);
+	if (scale < 0.22) scale = 0.22;
+
+	var offsetX = (vpW - contentW * scale) / 2;
+	var offsetY = (vpH - contentH * scale) / 2;
+
+	var stageHTML = '<div class="mp-readonly-stage" style="width:' + contentW + 'px;height:' + contentH + 'px;transform:translate(' + Math.round(offsetX) + 'px,' + Math.round(offsetY) + 'px) scale(' + scale.toFixed(4) + ');">';
+
+	for (let i = 0; i < positioned.length; i++) {
+		var item = positioned[i];
+		var cell = item.cell;
+		var localX = item.x - minX;
+		var localY = item.y - minY;
+		var rot = parseInt(cell.rotation, 10) || 0;
+		var habs = Array.isArray(cell.habitats) ? cell.habitats : [];
+		var wlds = Array.isArray(cell.wildlife) ? cell.wildlife : [];
+
+		stageHTML += '<div class="mp-readonly-hex" style="left:' + localX + 'px;top:' + localY + 'px;">';
+		stageHTML += '<div class="tileContainer" tilewildlife="' + wlds.length + '" tilerotation="' + rot + '">';
+		if (habs.length === 1) {
+			stageHTML += '<img class="habitatTile" src="img/tiles/' + habs[0] + '.png" style="transform:rotate(' + rot + 'deg);" />';
+		} else if (habs.length === 2) {
+			stageHTML += '<img class="habitatTile" src="img/tiles/' + habs[0] + '+' + habs[1] + '.png" style="transform:rotate(' + rot + 'deg);" />';
+		}
+		if (!cell.placedToken) {
+			for (let k = 0; k < wlds.length; k++) {
+				stageHTML += '<img class="tileToken wildlifeToken-' + (k + 1) + '" src="img/tokens/' + wlds[k] + '.png" />';
+			}
+		}
+		stageHTML += '</div>';
+		if (cell.placedToken) {
+			stageHTML += '<img class="placedWildlifeToken" src="img/tokens/' + cell.placedToken + '.png" />';
+		}
+		stageHTML += '</div>';
+	}
+
+	stageHTML += '</div>';
+	$canvas.html(stageHTML);
+}
+
+function renderOpponentBoards(state) {
+	if (!state || !myPlayerNumber) return;
+	var oppKey = getOpponentBoardKey();
+	var oppBoard = state[oppKey] || {};
+	var oppNum = getOpponentNumber();
+	var oppNature = oppNum === 1 ? state.natureTokensPlayer1 : state.natureTokensPlayer2;
+	var oppScoreObj = oppNum === 1 ? state.scorePlayer1 : state.scorePlayer2;
+	var oppScore = oppScoreObj && typeof oppScoreObj.total === 'number' ? oppScoreObj.total : 0;
+
+	$('#opponentPanelName').text('Player ' + oppNum);
+	$('#opponentFullMapLabel').text('Player ' + oppNum);
+	$('#opponentPanelTileCount').text(Object.keys(oppBoard).length);
+	$('#opponentPanelNature').text(oppNature || 0);
+	$('#opponentPanelScore').text(oppScore);
+
+	renderReadOnlyBoardIntoCanvas(oppBoard, '#opponentMiniMapCanvas');
+	if ($('#opponentFullMapContainer').is(':visible')) {
+		renderReadOnlyBoardIntoCanvas(oppBoard, '#opponentFullMapCanvas');
+	}
+}
+
+function updateMultiplayerHud(state) {
+	if (!state || !myPlayerNumber) return;
+
+	var oppNum = getOpponentNumber();
+	var p1Score = state.scorePlayer1 && typeof state.scorePlayer1.total === 'number' ? state.scorePlayer1.total : 0;
+	var p2Score = state.scorePlayer2 && typeof state.scorePlayer2.total === 'number' ? state.scorePlayer2.total : 0;
+
+	$('#myRoleBadge').text('Sei: Player ' + myPlayerNumber);
+	$('#tabMyPlayerLabel').text('Player ' + myPlayerNumber);
+	$('#tabOpponentPlayerLabel').text('Player ' + oppNum);
+
+	$('#p1TurnsLeft').text(state.turnsLeftPlayer1);
+	$('#p1NatureTokens').text(state.natureTokensPlayer1);
+	$('#p1Score').text(p1Score);
+
+	$('#p2TurnsLeft').text(state.turnsLeftPlayer2);
+	$('#p2NatureTokens').text(state.natureTokensPlayer2);
+	$('#p2Score').text(p2Score);
+
+	$('#p1RelationTag').text(myPlayerNumber === 1 ? 'TU' : 'AVVERSARIO')
+		.toggleClass('mp-tag-me', myPlayerNumber === 1);
+	$('#p2RelationTag').text(myPlayerNumber === 2 ? 'TU' : 'AVVERSARIO')
+		.toggleClass('mp-tag-me', myPlayerNumber === 2);
+
+	$('#playerCard1').toggleClass('is-current-turn', !state.gameOver && state.currentPlayer === 1);
+	$('#playerCard2').toggleClass('is-current-turn', !state.gameOver && state.currentPlayer === 2);
+	$('#p1TurnTag').toggle(!state.gameOver && state.currentPlayer === 1);
+	$('#p2TurnTag').toggle(!state.gameOver && state.currentPlayer === 2);
+
+	var $banner = $('#turnStatusBanner');
+	$banner.removeClass('mp-turn-mine mp-turn-wait mp-turn-gameover');
+
+	if (state.gameOver) {
+		$banner.addClass('mp-turn-gameover');
+		$('#turnStatusText').text('Partita Terminata!');
+	} else if (state.currentPlayer === myPlayerNumber) {
+		$banner.addClass('mp-turn-mine');
+		$('#turnStatusText').text('È il tuo turno! (Player ' + myPlayerNumber + ')');
+	} else {
+		$banner.addClass('mp-turn-wait');
+		$('#turnStatusText').text('Turno di Player ' + state.currentPlayer + ' — In attesa...');
+	}
+
+	$('#lastActionBar').text(state.lastAction || '');
+
+	// Update legacy counters with current player's own stats
+	var myTurns = myPlayerNumber === 1 ? state.turnsLeftPlayer1 : state.turnsLeftPlayer2;
+	$('.turnsLeftFigure').text(myTurns);
+	$('#turnsAndNatureTokenContainer, #mobileTurnsAndNatureTokenContainer').toggleClass('has-text-danger', myTurns === 0);
+
+	$('body').toggleClass('mp-not-my-turn', !isMyTurn());
+}
+
+function renderEndGameComparison(state) {
+	if (!state || !state.gameOver) {
+		$('#mpEndGameBanner').hide();
+		return;
+	}
+
+	var s1 = state.scorePlayer1 || computeBothPlayersScores(state.boardPlayer1, state.natureTokensPlayer1, state.boardPlayer2, state.natureTokensPlayer2).scorePlayer1;
+	var s2 = state.scorePlayer2 || computeBothPlayersScores(state.boardPlayer1, state.natureTokensPlayer1, state.boardPlayer2, state.natureTokensPlayer2).scorePlayer2;
+
+	var headline = 'Pareggio! (' + s1.total + ' - ' + s2.total + ')';
+	if (s1.total > s2.total) {
+		headline = 'Vince Player 1! (' + s1.total + ' a ' + s2.total + ')';
+	} else if (s2.total > s1.total) {
+		headline = 'Vince Player 2! (' + s2.total + ' a ' + s1.total + ')';
+	} else if (state.natureTokensPlayer1 !== state.natureTokensPlayer2) {
+		var tieWinner = state.natureTokensPlayer1 > state.natureTokensPlayer2 ? 1 : 2;
+		headline = 'Vince Player ' + tieWinner + ' allo spareggio Pigne! (' + s1.total + ' - ' + s2.total + ')';
+	}
+
+	$('#mpWinnerHeadline').text(headline);
+
+	function row(label, v1, v2, cls) {
+		return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td><td>' + v1 + '</td><td>' + v2 + '</td></tr>';
+	}
+
+	var html = '<table class="mp-score-table">';
+	html += '<thead><tr><th>Categoria</th><th>Player 1' + (myPlayerNumber === 1 ? ' (Tu)' : '') + '</th><th>Player 2' + (myPlayerNumber === 2 ? ' (Tu)' : '') + '</th></tr></thead>';
+	html += '<tbody>';
+	html += row('Orsi', s1.wildlife.bear, s2.wildlife.bear);
+	html += row('Alci', s1.wildlife.elk, s2.wildlife.elk);
+	html += row('Volpi', s1.wildlife.fox, s2.wildlife.fox);
+	html += row('Falchi', s1.wildlife.hawk, s2.wildlife.hawk);
+	html += row('Salmoni', s1.wildlife.salmon, s2.wildlife.salmon);
+	html += row('Subtotale Fauna', s1.wildlife.subtotal, s2.wildlife.subtotal, 'mp-score-subtotal');
+	html += row('Montagne (corridoio + bonus)', s1.habitats.mountain + ' (+' + s1.habitatBonus.mountain + ')', s2.habitats.mountain + ' (+' + s2.habitatBonus.mountain + ')');
+	html += row('Foreste (corridoio + bonus)', s1.habitats.forest + ' (+' + s1.habitatBonus.forest + ')', s2.habitats.forest + ' (+' + s2.habitatBonus.forest + ')');
+	html += row('Praterie/Deserti (corridoio + bonus)', s1.habitats.desert + ' (+' + s1.habitatBonus.desert + ')', s2.habitats.desert + ' (+' + s2.habitatBonus.desert + ')');
+	html += row('Paludi (corridoio + bonus)', s1.habitats.swamp + ' (+' + s1.habitatBonus.swamp + ')', s2.habitats.swamp + ' (+' + s2.habitatBonus.swamp + ')');
+	html += row('Fiumi/Laghi (corridoio + bonus)', s1.habitats.lake + ' (+' + s1.habitatBonus.lake + ')', s2.habitats.lake + ' (+' + s2.habitatBonus.lake + ')');
+	html += row('Subtotale Habitat + Bonus', s1.habitats.subtotal + s1.habitatBonus.subtotal, s2.habitats.subtotal + s2.habitatBonus.subtotal, 'mp-score-subtotal');
+	html += row('Pigne rimaste (Nature Tokens)', s1.natureTokens, s2.natureTokens);
+	html += row('PUNTEGGIO TOTALE', s1.total, s2.total, 'mp-score-total');
+	html += '</tbody></table>';
+
+	$('#mpScoreComparisonTableWrapper').html(html);
+	$('#mpEndGameBanner').show();
+}
+
+function setBoardViewTab(view) {
+	activeBoardView = view === 'opponent' ? 'opponent' : 'mine';
+	$('#tabMyBoard').toggleClass('is-active', activeBoardView === 'mine');
+	$('#tabOpponentBoard').toggleClass('is-active', activeBoardView === 'opponent');
+
+	if (activeBoardView === 'mine') {
+		$('#opponentFullMapContainer').hide();
+		$('#mapContainer').show();
+		$('#toggleOpponentExpandBtn').text('Ingrandisci sopra');
+	} else {
+		$('#mapContainer').hide();
+		$('#opponentFullMapContainer').show();
+		$('#toggleOpponentExpandBtn').text('Torna alla mia plancia');
+		if (currentGameState) {
+			renderReadOnlyBoardIntoCanvas(currentGameState[getOpponentBoardKey()], '#opponentFullMapCanvas');
+		}
+	}
+}
+
+function renderMultiplayerGame(state, options) {
+	if (!isValidGameState(state) || !myPlayerNumber) return;
+
+	var opts = options || {};
+	var isNewGame = Boolean(opts.resetCamera || (lastRenderedGameId && lastRenderedGameId !== state.gameId));
+	lastRenderedGameId = state.gameId;
+	currentGameState = state;
+
+	// Clean up transient modals & local interaction state
+	$('.modal.is-active').not('#newGameConfirmModal').removeClass('is-active');
+	$('body').removeClass('gameOver');
+	$('#allEndGameScoringCategories').hide();
+	currentChosenWildlife = '';
+	rotateTileAllowed = false;
+	selectedMarketTileSlot = null;
+	selectedMarketTokenSlot = null;
+
+	// Sync local engine globals from shared state
+	allTiles = Array.isArray(state.tileBag) ? JSON.parse(JSON.stringify(state.tileBag)) : [];
+	allTokens = Array.isArray(state.tokenBag) ? state.tokenBag.slice() : [];
+	turnsLeft = myPlayerNumber === 1 ? state.turnsLeftPlayer1 : state.turnsLeftPlayer2;
+	natureCubesNum = myPlayerNumber === 1 ? state.natureTokensPlayer1 : state.natureTokensPlayer2;
+	duplicatesClearedThisTurn = Boolean(state.duplicatesClearedThisTurn);
+
+	// Preserve camera unless new game / role switch
+	if (isNewGame) {
+		mapMoveAmount.tilePos.top = 0;
+		mapMoveAmount.tilePos.left = 0;
+		zoomLevel = 10;
+		setBoardViewTab('mine');
+	}
+
+	// Render market & my interactive board
+	renderMarketFromState(state);
+	deserializeBoardIntoMapData(state[getMyBoardKey()]);
+	generateMap();
+
+	// Re-apply saved pan/zoom to #mapHiddenOverlay
+	var overlayEl = document.getElementById('mapHiddenOverlay');
+	if (overlayEl) {
+		setZoom(zoomLevel, overlayEl);
+		checkIfMapLimitReached('horizontal', mapMoveAmount.tilePos.left);
+		checkIfMapLimitReached('vertical', mapMoveAmount.tilePos.top);
+		if (zoomLevel === 10) {
+			$('.zoomOptions .zoomIn').removeClass('activeZoom').addClass('inactiveZoom').attr('src', 'img/zoomIn-inactive.png');
+			$('.zoomOptions .zoomOut').removeClass('inactiveZoom').addClass('activeZoom').attr('src', 'img/zoomOut.png');
+		} else if (zoomLevel === 6) {
+			$('.zoomOptions .zoomOut').removeClass('activeZoom').addClass('inactiveZoom').attr('src', 'img/zoomOut-inactive.png');
+			$('.zoomOptions .zoomIn').removeClass('inactiveZoom').addClass('activeZoom').attr('src', 'img/zoomIn.png');
+		} else {
+			$('.zoomOptions .zoomIn').removeClass('inactiveZoom').addClass('activeZoom').attr('src', 'img/zoomIn.png');
+			$('.zoomOptions .zoomOut').removeClass('inactiveZoom').addClass('activeZoom').attr('src', 'img/zoomOut.png');
+		}
+	}
+
+	// Update HUD, opponent read-only boards, and end-game banner
+	updateMultiplayerHud(state);
+	renderOpponentBoards(state);
+	renderEndGameComparison(state);
+
+	// Set controls based on turn ownership
+	$('#undoTilePlacement').attr('disabled', 'disabled');
+	$('.nonNatureCubeButton').show();
+	$('.natureCubeButton').hide();
+	$('.natureCubeMode').removeClass('natureCubeMode');
+
+	if (state.gameOver) {
+		updateNatureCubesNum(false);
+		$('#replaceDuplicateTokens').attr('disabled', 'disabled');
+		$('.tokenTileContainer').addClass('inactive');
+	} else if (isMyTurn()) {
+		$('.tokenTileContainer').removeClass('inactive');
+		updateNatureCubesNum(true);
+		checkDuplicateTokens();
+	} else {
+		updateNatureCubesNum(false);
+		$('#replaceDuplicateTokens').attr('disabled', 'disabled');
+		$('.tokenTileContainer').addClass('inactive');
+	}
+}
+
+async function syncMarketTokensAfterReplacement(actionDescription) {
+	if (!currentGameState || !myPlayerNumber) return;
+
+	var updatedState = JSON.parse(JSON.stringify(currentGameState));
+
+	// Read current 4 tokens from DOM / displayedTokens
+	for (let k = 0; k < 4; k++) {
+		var tok = $('.tokenTileContainer[tokentilenum="' + k + '"] .tokenContainer').attr('wildlifetoken');
+		if (tok && updatedState.market[k]) {
+			updatedState.market[k].token = tok;
+		}
+	}
+
+	updatedState.tokenBag = allTokens.slice();
+	updatedState[getMyNatureKey()] = natureCubesNum;
+	updatedState.duplicatesClearedThisTurn = Boolean(duplicatesClearedThisTurn);
+
+	var scores = computeBothPlayersScores(
+		updatedState.boardPlayer1,
+		updatedState.natureTokensPlayer1,
+		updatedState.boardPlayer2,
+		updatedState.natureTokensPlayer2
+	);
+	updatedState.scorePlayer1 = scores.scorePlayer1;
+	updatedState.scorePlayer2 = scores.scorePlayer2;
+	updatedState.lastAction = actionDescription || ('Player ' + myPlayerNumber + ' ha aggiornato i token del mercato.');
+
+	currentGameState = updatedState;
+	updateMultiplayerHud(currentGameState);
+
+	try {
+		var saved = await window.CascadiaSync.pushGameState(updatedState);
+		if (saved && saved.updatedAt) {
+			currentGameState.updatedAt = saved.updatedAt;
+		}
+	} catch (err) {
+		handleSyncError(err);
+	}
+}
+
+async function completeMultiplayerTurn() {
+	if (!currentGameState || !myPlayerNumber) {
+		isFinishingTurn = false;
+		return;
+	}
+
+	isFinishingTurn = true;
+
+	// Determine which tile slot and token slot were taken if not already captured
+	if (selectedMarketTileSlot === null) {
+		for (let i = 0; i < 4; i++) {
+			if (!$('.tokenTileContainer[tokentilenum="' + i + '"] .tileContainer').length) {
+				selectedMarketTileSlot = i;
+				break;
+			}
+		}
+	}
+	if (selectedMarketTokenSlot === null) {
+		for (let j = 0; j < 4; j++) {
+			if (!$('.tokenTileContainer[tokentilenum="' + j + '"] .tokenContainer .token').length &&
+				!$('.tokenTileContainer[tokentilenum="' + j + '"] .tokenContainer .activeToken').length) {
+				selectedMarketTokenSlot = j;
+				break;
+			}
+		}
+	}
+
+	var updatedState = JSON.parse(JSON.stringify(currentGameState));
+
+	// 1. Save my updated board & nature tokens
+	updatedState[getMyBoardKey()] = serializeMapDataToBoard(mapData);
+	updatedState[getMyNatureKey()] = natureCubesNum;
+
+	// 2. Decrement my turns left
+	var myTurnsKey = getMyTurnsKey();
+	updatedState[myTurnsKey] = Math.max(0, (updatedState[myTurnsKey] || 1) - 1);
+
+	// 3. Refill the taken tile slot and taken token slot from shared bags
+	if (selectedMarketTileSlot !== null && updatedState.market[selectedMarketTileSlot] && updatedState.tileBag.length > 0) {
+		var nextTile = updatedState.tileBag.shift();
+		if (nextTile.habitats && nextTile.habitats.length === 2) {
+			nextTile.rotation = randomRotation();
+		}
+		updatedState.market[selectedMarketTileSlot].tile = nextTile;
+	}
+
+	if (selectedMarketTokenSlot !== null && updatedState.market[selectedMarketTokenSlot] && updatedState.tokenBag.length > 0) {
+		var nextToken = updatedState.tokenBag.shift();
+		updatedState.market[selectedMarketTokenSlot].token = nextToken;
+	}
+
+	// 4. Recompute 2-player scores
+	var scores = computeBothPlayersScores(
+		updatedState.boardPlayer1,
+		updatedState.natureTokensPlayer1,
+		updatedState.boardPlayer2,
+		updatedState.natureTokensPlayer2
+	);
+	updatedState.scorePlayer1 = scores.scorePlayer1;
+	updatedState.scorePlayer2 = scores.scorePlayer2;
+
+	// 5. Advance turn or finish game
+	updatedState.duplicatesClearedThisTurn = false;
+	if (updatedState.turnsLeftPlayer1 <= 0 && updatedState.turnsLeftPlayer2 <= 0) {
+		updatedState.gameOver = true;
+		updatedState.lastAction = 'Partita terminata! Controlla il punteggio finale 1v1.';
+	} else {
+		var nextPlayer = myPlayerNumber === 1 ? 2 : 1;
+		var nextTurns = nextPlayer === 1 ? updatedState.turnsLeftPlayer1 : updatedState.turnsLeftPlayer2;
+		updatedState.currentPlayer = nextTurns > 0 ? nextPlayer : myPlayerNumber;
+		updatedState.lastAction = 'Player ' + myPlayerNumber + ' ha completato il turno. Tocca a Player ' + updatedState.currentPlayer + '.';
+	}
+
+	try {
+		var saved = await window.CascadiaSync.pushGameState(updatedState);
+		if (saved && saved.updatedAt) {
+			updatedState.updatedAt = saved.updatedAt;
+		}
+		currentGameState = updatedState;
+	} catch (err) {
+		handleSyncError(err);
+		currentGameState = updatedState;
+	} finally {
+		isFinishingTurn = false;
+		selectedMarketTileSlot = null;
+		selectedMarketTokenSlot = null;
+		renderMultiplayerGame(currentGameState, { resetCamera: false });
+	}
+}
+
+function handleRemoteGameStateUpdate(remoteState) {
+	if (!remoteState) {
+		return;
+	}
+	if (!isValidGameState(remoteState)) {
+		return;
+	}
+	// Only re-render when the game is visible and role is chosen
+	if (myPlayerNumber && $('#gameLayer').is(':visible')) {
+		isFinishingTurn = false;
+		renderMultiplayerGame(remoteState, { resetCamera: false });
+	}
+}
+
+function handleSyncError(err) {
+	if (err && err.message === 'AUTH_EXPIRED') {
+		window.CascadiaSync.clearAuth();
+		$('body').addClass('authLocked');
+		$('#roleSelectionOverlay').hide();
+		$('#authErrorMessage').text('Sessione scaduta. Inserisci di nuovo la password.').show();
+		$('#authOverlay').show();
+		$('#authPasswordInput').val('').focus();
+	}
+}
+
+async function openRoleSelectionScreen() {
+	window.CascadiaSync.stopPolling();
+	$('#roleSelectionOverlay').show();
+	$('#roomStatusSummary').text('Caricamento stato partita da Firebase...');
+	$('#selectPlayer1Btn, #selectPlayer2Btn').attr('disabled', 'disabled');
+	$('#roleNewGameBtn').hide();
+
+	try {
+		var remoteState = await window.CascadiaSync.pullGameState();
+		if (isValidGameState(remoteState)) {
+			currentGameState = remoteState;
+			var p1s = remoteState.scorePlayer1 ? remoteState.scorePlayer1.total : 0;
+			var p2s = remoteState.scorePlayer2 ? remoteState.scorePlayer2.total : 0;
+			if (remoteState.gameOver) {
+				$('#roomStatusSummary').html(
+					'<strong>Partita terminata</strong><br>' +
+					'Player 1: ' + p1s + ' pt — Player 2: ' + p2s + ' pt'
+				);
+			} else {
+				$('#roomStatusSummary').html(
+					'<strong>Partita in corso</strong> — Turno di <strong>Player ' + remoteState.currentPlayer + '</strong><br>' +
+					'Turni rimasti: P1 (' + remoteState.turnsLeftPlayer1 + ') · P2 (' + remoteState.turnsLeftPlayer2 + ')'
+				);
+			}
+			$('#roleP1Meta').text('Turni: ' + remoteState.turnsLeftPlayer1 + ' · Punti: ' + p1s);
+			$('#roleP2Meta').text('Turni: ' + remoteState.turnsLeftPlayer2 + ' · Punti: ' + p2s);
+			$('#roleNewGameBtn').show();
+		} else {
+			currentGameState = null;
+			$('#roomStatusSummary').html('<strong>Nessuna partita attiva trovata.</strong><br>Scegli il tuo ruolo: verrà creata automaticamente una nuova partita 1v1.');
+			$('#roleP1Meta').text('Inizia per primo');
+			$('#roleP2Meta').text('Gioca per secondo');
+			$('#roleNewGameBtn').hide();
+		}
+		$('#selectPlayer1Btn, #selectPlayer2Btn').removeAttr('disabled');
+	} catch (err) {
+		if (err && err.message === 'AUTH_EXPIRED') {
+			handleSyncError(err);
+		} else {
+			$('#roomStatusSummary').text('Errore nel caricamento da Firebase. Riprova con "Aggiorna stato".');
+		}
+	}
+}
+
+async function enterGameAsPlayer(playerNum) {
+	myPlayerNumber = playerNum;
+	$('#selectPlayer1Btn, #selectPlayer2Btn').attr('disabled', 'disabled');
+	$('#roomStatusSummary').text('Ingresso come Player ' + playerNum + '...');
+
+	try {
+		var state = await window.CascadiaSync.pullGameState();
+		if (!isValidGameState(state)) {
+			state = createNewMultiplayerGameState();
+			var saved = await window.CascadiaSync.pushGameState(state);
+			if (saved && saved.updatedAt) {
+				state.updatedAt = saved.updatedAt;
+			}
+		} else {
+			window.CascadiaSync.setLastRenderedUpdatedAt(state.updatedAt);
+		}
+
+		currentGameState = state;
+		$('#roleSelectionOverlay').hide();
+		$('body').removeClass('authLocked').addClass('gameView');
+		$('.layer').hide();
+		$('#gameLayer').show();
+
+		renderMultiplayerGame(currentGameState, { resetCamera: true });
+		window.CascadiaSync.startPolling(handleRemoteGameStateUpdate, 2500);
+	} catch (err) {
+		$('#selectPlayer1Btn, #selectPlayer2Btn').removeAttr('disabled');
+		handleSyncError(err);
+		$('#roomStatusSummary').text('Impossibile entrare nella partita. Riprova.');
+	}
+}
+
+async function startFreshMultiplayerGame() {
+	var newState = createNewMultiplayerGameState();
+	try {
+		var saved = await window.CascadiaSync.pushGameState(newState);
+		if (saved && saved.updatedAt) {
+			newState.updatedAt = saved.updatedAt;
+		}
+		currentGameState = newState;
+		isFinishingTurn = false;
+
+		if (myPlayerNumber && $('#gameLayer').is(':visible')) {
+			renderMultiplayerGame(currentGameState, { resetCamera: true });
+		} else {
+			openRoleSelectionScreen();
+		}
+	} catch (err) {
+		handleSyncError(err);
+	}
+}
+
+function initMultiplayerAuthAndUI() {
+	// Sync status indicator listener
+	window.CascadiaSync.setSyncStatusListener(function (status, message) {
+		var $pill = $('#syncStatusIndicator');
+		$pill.removeClass('mp-sync-synced mp-sync-syncing mp-sync-offline mp-sync-error');
+		if (status === 'syncing') {
+			$pill.addClass('mp-sync-syncing').text(message || 'Salvataggio...');
+		} else if (status === 'offline' || status === 'error') {
+			$pill.addClass('mp-sync-error').text(message || 'Errore sync');
+		} else if (status === 'auth_expired') {
+			handleSyncError({ message: 'AUTH_EXPIRED' });
+		} else {
+			$pill.addClass('mp-sync-synced').text(message || 'Sincronizzato');
+		}
+	});
+
+	// Auth overlay login form submit
+	$('#authForm').on('submit', async function (e) {
+		e.preventDefault();
+		var password = $('#authPasswordInput').val();
+		var $btn = $('#authSubmitBtn');
+		var $err = $('#authErrorMessage');
+
+		$err.hide().text('');
+		$btn.addClass('is-loading').attr('disabled', 'disabled');
+
+		var result = await window.CascadiaSync.signInWithPassword(password);
+
+		$btn.removeClass('is-loading').removeAttr('disabled');
+
+		if (result.ok) {
+			$('#authPasswordInput').val('');
+			$('#authOverlay').fadeOut(200, function () {
+				openRoleSelectionScreen();
+			});
+		} else {
+			$err.text(result.error || 'Password non corretta.').show();
+			$('#authPasswordInput').focus().select();
+		}
+	});
+
+	// Role selection buttons
+	$('#selectPlayer1Btn').on('click', function () {
+		enterGameAsPlayer(1);
+	});
+	$('#selectPlayer2Btn').on('click', function () {
+		enterGameAsPlayer(2);
+	});
+	$('#roleRefreshBtn').on('click', function () {
+		openRoleSelectionScreen();
+	});
+	$('#switchRoleBtn').on('click', function () {
+		openRoleSelectionScreen();
+	});
+
+	// New Game triggers & confirmation
+	$('#newGameBtn, #mpEndGameNewGameBtn, #roleNewGameBtn').on('click', function () {
+		$('#newGameConfirmModal').addClass('is-active');
+	});
+	$('#confirmNewGameBtn').on('click', function () {
+		$('#newGameConfirmModal').removeClass('is-active');
+		startFreshMultiplayerGame();
+	});
+
+	// Dual board view tabs & expand button
+	$('#tabMyBoard').on('click', function () {
+		setBoardViewTab('mine');
+	});
+	$('#tabOpponentBoard').on('click', function () {
+		setBoardViewTab('opponent');
+	});
+	$('#toggleOpponentExpandBtn').on('click', function () {
+		setBoardViewTab(activeBoardView === 'mine' ? 'opponent' : 'mine');
+	});
 }
