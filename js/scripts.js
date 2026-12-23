@@ -124,7 +124,10 @@ var currentView = 'desktop';
 
 var rulesURL = 'https://drive.google.com/file/d/1fY8-__M2f0QSxvBi0P2oycG6F0l1yJiI/view';
 
-// Multiplayer 1v1 State
+// Game Mode & State (Solo vs Yeti / Multiplayer 1v1)
+var gameMode = 'multiplayer'; // 'solo' | 'multiplayer'
+var soloPendingTimers = [];
+var soloMarketTiles = []; // tracks the 4 market tile objects in parallel with DOM in solo mode
 var myPlayerNumber = null; // 1 or 2
 var currentGameState = null;
 var lastRenderedGameId = null;
@@ -143,19 +146,27 @@ var activeDragState = null;
 var selectedMarketTileSlot = null;
 var selectedMarketTokenSlot = null;
 
+function isSoloMode() {
+	return gameMode === 'solo';
+}
+
+function getActorActionPrefix() {
+	return isSoloMode() ? 'Hai ' : ('Giocatore ' + myPlayerNumber + ' ha ');
+}
+
 function isMyTurn() {
-	return Boolean(
-		currentGameState &&
-		!currentGameState.gameOver &&
-		myPlayerNumber &&
-		currentGameState.currentPlayer === myPlayerNumber &&
-		!isFinishingTurn
-	);
+	if (!currentGameState || currentGameState.gameOver || isFinishingTurn) {
+		return false;
+	}
+	if (isSoloMode()) {
+		return true;
+	}
+	return Boolean(myPlayerNumber && currentGameState.currentPlayer === myPlayerNumber);
 }
 
 $(window).on('resize orientationchange', function() {
 	checkScreenWidth();
-	if (currentGameState && myPlayerNumber) {
+	if (currentGameState && myPlayerNumber && !isSoloMode()) {
 		renderOpponentBoards(currentGameState);
 	}
 });
@@ -1401,7 +1412,9 @@ function confirmInvalidTokenPlacementFunction() {
 		$tokContainer.find('.redCross').fadeOut();
 	}, 500)
 
+	var turnGameId = currentGameState ? currentGameState.gameId : null;
 	setTimeout(function(){
+		if ((currentGameState ? currentGameState.gameId : null) !== turnGameId) return;
 		$tokContainer.find('.duplicateToken').remove();
 		$tokContainer.find('.redCross').remove();
 		removeSoloTilesTokens();
@@ -1625,6 +1638,9 @@ function updateNatureCubesNum(activateButton){
 	// If there are no Nature Cubes, the button is deactivcated by default
 	$('#natureCubesModal .modal-card .modal-card-body #natureTokenAmount .numNatureCubes').html(natureCubesNum);
 	renderMyBoardNatureTokens(natureCubesNum);
+	if (isSoloMode()) {
+		$('#p1NatureTokens').text(natureCubesNum);
+	}
 	if(natureCubesNum == 0) {
 		$('.useNatureCube.button').attr('disabled', 'disabled');
 	} else if(activateButton) {
@@ -1639,95 +1655,119 @@ function updateNatureCubesNum(activateButton){
 function removeSoloTilesTokens(){
 	// In 2-player multiplayer mode there is no solo Yeti removal;
 	// complete the active player's turn, refill taken slot(s), switch turns, and push to Firebase.
-	completeMultiplayerTurn();
-	return;
-
-	if(turnsLeft == 1) {
-		endOfGameNotification();
-	} else {
-		// Now the next turn is soon to start, the .chosenTokenTileContainer class can be removed ready for the next turn to start
-		$('.chosenTokenTileContainer').removeClass('chosenTokenTileContainer');
-		
-		// create variables to store the chosen tile and token that the solo AI will be removing
-		var chosenTile;
-		var chosenToken;
-
-		// var reverseTileTokenOrder = [3, 2, 1, 0];
-		// since the solo AI will be taking whatever the bottom-most tile is remaining, we loop through the reverseTileTokenOrder variable until we get a match to find out what bottom-most tile still exists in order to remove it
-		for (let i = 0; i < reverseTileTokenOrder.length; i++) {
-			// working our way up from the bottom, if the tile doesn't exist (the human player has already chosen it) the code simply works it's way up to the next available container to perform the same check
-			if($('.tokenTileContainer[tokentilenum="' + reverseTileTokenOrder[i] + '"] .tileContainer').length) {
-				// once the code identifies the bottom-most tile that exists, it stores it into the chosenTile variable
-				chosenTile = reverseTileTokenOrder[i];
-				// the code then breaks since we don't want the value in the variable to be overridden
-				break;
-			}
-		}
-
-		// var reverseTileTokenOrder = [3, 2, 1, 0];
-		// since the solo AI will be taking whatever the bottom-most token is remaining, we loop through the reverseTileTokenOrder variable until we get a match to find out what bottom-most token still exists in order to remove it
-		for (let j = 0; j < reverseTileTokenOrder.length; j++) {
-			// working our way up from the bottom, if the token doesn't exist (the human player has already chosen it) the code simply works it's way up to the next available container to perform the same check
-			if($('.tokenTileContainer[tokentilenum="' + reverseTileTokenOrder[j] + '"] .tokenContainer .token').length) {
-				// once the code identifies the bottom-most token that exists, it stores it into the chosenToken variable
-				chosenToken = reverseTileTokenOrder[j];
-				// the code then breaks since we don't want the value in the variable to be overridden
-				break;
-			}
-		}
-
-		
-	
-		// the HTML code for the yeti hand to remove the chosen tile is stored in the yetiTileRemoval variable
-		var yetiTileRemoval = `
-		<div id="yeti-arm-tile-container" class="yeti-container" removedtilerow="${chosenTile}">
-			<img id="removeTileYetiOpenedHand" src="img/open-yeti-hand-tile-removal.png">
-			<img id="removeTileYetiClosedHand" src="img/closed-yeti-hand-tile-removal.png">
-		</div>`;
-
-		// the HTML code for the yeti hand to remove the chosen token is stored in the yetiTokenRemoval variable
-		var yetiTokenRemoval = `
-		<div id="yeti-arm-token-container" class="yeti-container" removedtokenrow="${chosenToken}">
-			<img id="removeTokenYetiOpenedHand" src="img/open-yeti-hand-token-removal.png">
-			<img id="removeTokenYetiClosedHand" src="img/closed-yeti-hand-token-removal.png">
-		</div>`;
-
-		// add the two yeti hands to the DOM
-		$('#tileTokenContainer').append(yetiTileRemoval);
-		$('#tileTokenContainer').append(yetiTokenRemoval);
-
-		// add the takeTile class to the yeti-hand to remove the chosen tile
-		setTimeout(function(){
-			$('#yeti-arm-tile-container').addClass('takeTile');
-		}, 100)
-
-		setTimeout(function(){
-			$('.tokenTileContainer[tokentilenum="' + chosenTile + '"] .tileContainer').remove();
-			$('#yeti-arm-tile-container').removeClass('takeTile');
-			$('#yeti-arm-tile-container #removeTileYetiOpenedHand').hide();
-			$('#yeti-arm-tile-container #removeTileYetiClosedHand').show();
-		}, 1100)
-
-		setTimeout(function(){
-			$('#yeti-arm-token-container').addClass('takeToken');
-		}, 1000)
-
-		setTimeout(function(){
-			$('.tokenTileContainer[tokentilenum="' + chosenToken + '"] .tokenContainer .token').remove();
-			$('#yeti-arm-token-container').removeClass('takeToken');
-			$('#yeti-arm-token-container #removeTokenYetiOpenedHand').hide();
-			$('#yeti-arm-token-container #removeTokenYetiClosedHand').show();
-		}, 2000)
-
-		setTimeout(function(){
-			$('.yeti-container').remove();
-			pickNewTilesTokens();
-		}, 2800)
+	if (!isSoloMode()) {
+		completeMultiplayerTurn();
+		return;
 	}
 
+	isFinishingTurn = true;
+	isInTokenPlacementPhase = false;
+	cleanupTokenSelectionUI();
+	$('.chosenTokenTileContainer').removeClass('chosenTokenTileContainer');
+	$('.selectedTileOutline').remove();
+	$('#undoTilePlacement').attr('disabled', 'disabled');
+	$('#replaceDuplicateTokens').attr('disabled', 'disabled');
+	$('.useNatureCube.button').attr('disabled', 'disabled');
+
+	// Accredita a fine turno eventuali Segnalini Natura da tessere chiave
+	if (pendingKeystoneNature > 0) {
+		natureCubesNum += pendingKeystoneNature;
+		pendingKeystoneNature = 0;
+	}
+	renderMyBoardNatureTokens(natureCubesNum);
+	if (isSoloMode()) {
+		$('#p1NatureTokens').text(natureCubesNum);
+	}
+
+	if (currentGameState) {
+		currentGameState.boardPlayer1 = serializeMapDataToBoard(mapData);
+		currentGameState.natureTokensPlayer1 = natureCubesNum;
+	}
+
+	if(turnsLeft <= 1) {
+		finishSoloGame();
+		return;
+	}
+
+	// Update HUD to show Yeti thinking/acting
+	updateSoloHud(currentGameState, { yetiActing: true });
+
+	// create variables to store the chosen tile and token that the solo AI (Yeti) will be removing
+	var chosenTile = null;
+	var chosenToken = null;
+
+	// var reverseTileTokenOrder = [3, 2, 1, 0];
+	// since the solo AI will be taking whatever the bottom-most tile is remaining, we loop through the reverseTileTokenOrder variable until we get a match to find out what bottom-most tile still exists in order to remove it
+	for (let i = 0; i < reverseTileTokenOrder.length; i++) {
+		if($('.tokenTileContainer[tokentilenum="' + reverseTileTokenOrder[i] + '"] .tileContainer').length) {
+			chosenTile = reverseTileTokenOrder[i];
+			break;
+		}
+	}
+
+	// since the solo AI will be taking whatever the bottom-most token is remaining, we loop through the reverseTileTokenOrder variable until we get a match to find out what bottom-most token still exists in order to remove it
+	for (let j = 0; j < reverseTileTokenOrder.length; j++) {
+		if($('.tokenTileContainer[tokentilenum="' + reverseTileTokenOrder[j] + '"] .tokenContainer .token').length) {
+			chosenToken = reverseTileTokenOrder[j];
+			break;
+		}
+	}
+
+	if (chosenTile === null || chosenToken === null) {
+		pickNewTilesTokens(chosenTile, chosenToken);
+		return;
+	}
+
+	$('#lastActionBar').text('Lo Yeti sta rimuovendo la tessera #' + (chosenTile + 1) + ' e il segnalino #' + (chosenToken + 1) + '...');
+
+	// the HTML code for the yeti hand to remove the chosen tile is stored in the yetiTileRemoval variable
+	var yetiTileRemoval = `
+	<div id="yeti-arm-tile-container" class="yeti-container" removedtilerow="${chosenTile}">
+		<img id="removeTileYetiOpenedHand" src="img/open-yeti-hand-tile-removal.png">
+		<img id="removeTileYetiClosedHand" src="img/closed-yeti-hand-tile-removal.png">
+	</div>`;
+
+	// the HTML code for the yeti hand to remove the chosen token is stored in the yetiTokenRemoval variable
+	var yetiTokenRemoval = `
+	<div id="yeti-arm-token-container" class="yeti-container" removedtokenrow="${chosenToken}">
+		<img id="removeTokenYetiOpenedHand" src="img/open-yeti-hand-token-removal.png">
+		<img id="removeTokenYetiClosedHand" src="img/closed-yeti-hand-token-removal.png">
+	</div>`;
+
+	// add the two yeti hands to the DOM
+	$('#tileTokenContainer').append(yetiTileRemoval);
+	$('#tileTokenContainer').append(yetiTokenRemoval);
+
+	// add the takeTile class to the yeti-hand to remove the chosen tile
+	scheduleSoloTimer(function(){
+		$('#yeti-arm-tile-container').addClass('takeTile');
+	}, 100);
+
+	scheduleSoloTimer(function(){
+		$('.tokenTileContainer[tokentilenum="' + chosenTile + '"] .tileContainer').remove();
+		$('#yeti-arm-tile-container').removeClass('takeTile');
+		$('#yeti-arm-tile-container #removeTileYetiOpenedHand').hide();
+		$('#yeti-arm-tile-container #removeTileYetiClosedHand').show();
+	}, 1100);
+
+	scheduleSoloTimer(function(){
+		$('#yeti-arm-token-container').addClass('takeToken');
+	}, 1000);
+
+	scheduleSoloTimer(function(){
+		$('.tokenTileContainer[tokentilenum="' + chosenToken + '"] .tokenContainer .token').remove();
+		$('#yeti-arm-token-container').removeClass('takeToken');
+		$('#yeti-arm-token-container #removeTokenYetiOpenedHand').hide();
+		$('#yeti-arm-token-container #removeTokenYetiClosedHand').show();
+	}, 2000);
+
+	scheduleSoloTimer(function(){
+		$('.yeti-container').remove();
+		pickNewTilesTokens(chosenTile, chosenToken);
+	}, 2800);
 }
 
-function pickNewTilesTokens() {
+function pickNewTilesTokens(yetiRemovedTile, yetiRemovedToken) {
 
 	$('.finishedNatureCubePlacement').removeClass('finishedNatureCubePlacement');
 	// create arrays to store the left over tiles and tokens (after the human player picking 1 tile and 1 token, and the solo AI picking 1 tile and 1 token, there should always be 2 tiles and 2 tokens left over)
@@ -1735,59 +1775,66 @@ function pickNewTilesTokens() {
 	var leftOverTokens = [];
 
 	for (let i = 0; i < reverseTileTokenOrder.length; i++) {
-		// since the .tileContainer is either moved (human player), or removed from the game (solo AI), checking to see if it exists gives an indication if that particular tile is left over
 		if($('.tokenTileContainer[tokentilenum="' + reverseTileTokenOrder[i] + '"] .tileContainer').length) {
-			// if it does exists, store the number of which container it corresponds with in the leftOverTiles array
 			leftOverTiles.push(reverseTileTokenOrder[i]);
 		}
 	}
 
 	for (let j = 0; j < reverseTileTokenOrder.length; j++) {
-		// since the .token is either moved (human player), or removed from the game (solo AI), checking to see if it exists gives an indication if that particular token is left over
 		if($('.tokenTileContainer[tokentilenum="' + reverseTileTokenOrder[j] + '"] .tokenContainer .token').length) {
-			// if it does exists, store the number of which container it corresponds with in the leftOverTokens array
 			leftOverTokens.push(reverseTileTokenOrder[j]);
 		}
 	}
 
-	// the -1 and -2 containers have css positioning them offscreen, so that once they are created, the can be seamlessly moved into the correct places to replace the moved down tile+token combinations
+	// Keep track of tile objects in parallel with the DOM for state consistency
+	var nextSoloMarketTiles = [null, null, null, null];
+	if (leftOverTiles.length >= 1 && soloMarketTiles[leftOverTiles[0]]) {
+		nextSoloMarketTiles[3] = soloMarketTiles[leftOverTiles[0]];
+	}
+	if (leftOverTiles.length >= 2 && soloMarketTiles[leftOverTiles[1]]) {
+		nextSoloMarketTiles[2] = soloMarketTiles[leftOverTiles[1]];
+	}
+
+	// the -1 and -2 containers have css positioning them offscreen, so that once they are created, they can be seamlessly moved into the correct places to replace the moved down tile+token combinations
 	var newTileTokenContainerPositions = [-1, -2];
 
 	// loop through the two values in order to create new tile+token containers with the new tile+token information
 	for (let k = 0; k < newTileTokenContainerPositions.length; k++) {
+		if (!allTiles.length || !allTokens.length) {
+			continue;
+		}
 
-		// target the next tile information in the allTiles array
-		// splicing the first item removes it from the array and transfers the information into the "thisTile" variable
 		var thisTile = allTiles.splice(0, 1);
 
-		// if the new tile has a dual habitat, apply a random rotation to mix it up (otherwise all tiles would come out with the straight line down the middle of them....BORING!!!!)
 		if(thisTile[0].habitats.length == 2) {
-			// update the rotation value with a random figure
 			thisTile[0].rotation = randomRotation();
 		}
-		
-		// splice the next token info, and transfer it into the "thisToken" variable
+
 		var thisToken = allTokens.splice(0, 1);
 
-		// displayedTokens[currentTileTokenContainer] = thisToken[0];
+		// -1 slides into slot 1, -2 slides into slot 0
+		nextSoloMarketTiles[k === 0 ? 1 : 0] = thisTile[0];
 
-		// generate the tile and token html
 		var nextTokenTileHTML = '<div class="tokenTileContainer" tokentilenum="' + newTileTokenContainerPositions[k] + '">';
 		nextTokenTileHTML+= generateDisplayTile(thisTile[0]);
 		nextTokenTileHTML+= '<div class="tokenContainer" wildlifetoken="' + thisToken[0] + '">';
 		nextTokenTileHTML+= '<img class="token" src="img/tokens/' + thisToken[0] + '.png" />';
 		nextTokenTileHTML+= '</div>';
 		nextTokenTileHTML+= '</div>';
-		// add the newly created tile+token container into the same container with the rest of them
-		// because of the attributes assigned to these container, they will generate off screen initially
 		$('#tileTokenContainer').append(nextTokenTileHTML);
 	}
 
+	soloMarketTiles = nextSoloMarketTiles;
+
 	// the tiles that are left over are pushed down into the bottom two slots
-	$('.tokenTileContainer[tokentilenum="' + leftOverTiles[0] + '"] .tileContainer').addClass('movingElementOpacity');
-	$('.tokenTileContainer[tokentilenum="' + leftOverTiles[0] + '"] .tileContainer').parentToAnimate($('.tokenTileContainer[tokentilenum="3"]'), 1000);
-	$('.tokenTileContainer[tokentilenum="' + leftOverTiles[1] + '"] .tileContainer').addClass('movingElementOpacity');
-	$('.tokenTileContainer[tokentilenum="' + leftOverTiles[1] + '"] .tileContainer').parentToAnimate($('.tokenTileContainer[tokentilenum="2"]'), 1000);
+	if (leftOverTiles.length >= 1) {
+		$('.tokenTileContainer[tokentilenum="' + leftOverTiles[0] + '"] .tileContainer').addClass('movingElementOpacity');
+		$('.tokenTileContainer[tokentilenum="' + leftOverTiles[0] + '"] .tileContainer').parentToAnimate($('.tokenTileContainer[tokentilenum="3"]'), 1000);
+	}
+	if (leftOverTiles.length >= 2) {
+		$('.tokenTileContainer[tokentilenum="' + leftOverTiles[1] + '"] .tileContainer').addClass('movingElementOpacity');
+		$('.tokenTileContainer[tokentilenum="' + leftOverTiles[1] + '"] .tileContainer').parentToAnimate($('.tokenTileContainer[tokentilenum="2"]'), 1000);
+	}
 
 	// the new tiles that are generated offscreen are pushed down from offscreen into the top two slots
 	$('.tokenTileContainer[tokentilenum="-1"] .tileContainer').addClass('movingElementOpacity');
@@ -1795,17 +1842,19 @@ function pickNewTilesTokens() {
 	$('.tokenTileContainer[tokentilenum="-2"] .tileContainer').addClass('movingElementOpacity');
 	$('.tokenTileContainer[tokentilenum="-2"] .tileContainer').parentToAnimate($('.tokenTileContainer[tokentilenum="0"]'), 1000);
 
-	// the new tiles that are generated offscreen are pushed down from offscreen into the top two slots
-	// at the same time, the wildlifetoken attribute is updated on the tokenContainer to reflect the new wildlifetoken that has just been moved into it
-	$('.tokenTileContainer[tokentilenum="' + leftOverTokens[0] + '"] .tokenContainer .token').addClass('movingElementOpacity');
-	$('.tokenTileContainer[tokentilenum="' + leftOverTokens[0] + '"] .tokenContainer .token').parentToAnimate($('.tokenTileContainer[tokentilenum="3"] .tokenContainer'), 1000);
-	$('.tokenTileContainer[tokentilenum="3"] .tokenContainer').attr('wildlifetoken', $('.tokenTileContainer[tokentilenum="' + leftOverTokens[0] + '"] .tokenContainer').attr('wildlifetoken'));
-	$('.tokenTileContainer[tokentilenum="' + leftOverTokens[1] + '"] .tokenContainer .token').addClass('movingElementOpacity');
-	$('.tokenTileContainer[tokentilenum="' + leftOverTokens[1] + '"] .tokenContainer .token').parentToAnimate($('.tokenTileContainer[tokentilenum="2"] .tokenContainer'), 1000);
-	$('.tokenTileContainer[tokentilenum="2"] .tokenContainer').attr('wildlifetoken', $('.tokenTileContainer[tokentilenum="' + leftOverTokens[1] + '"] .tokenContainer').attr('wildlifetoken'));
+	// the tokens that are left over are pushed down into the bottom two slots
+	if (leftOverTokens.length >= 1) {
+		$('.tokenTileContainer[tokentilenum="' + leftOverTokens[0] + '"] .tokenContainer .token').addClass('movingElementOpacity');
+		$('.tokenTileContainer[tokentilenum="' + leftOverTokens[0] + '"] .tokenContainer .token').parentToAnimate($('.tokenTileContainer[tokentilenum="3"] .tokenContainer'), 1000);
+		$('.tokenTileContainer[tokentilenum="3"] .tokenContainer').attr('wildlifetoken', $('.tokenTileContainer[tokentilenum="' + leftOverTokens[0] + '"] .tokenContainer').attr('wildlifetoken'));
+	}
+	if (leftOverTokens.length >= 2) {
+		$('.tokenTileContainer[tokentilenum="' + leftOverTokens[1] + '"] .tokenContainer .token').addClass('movingElementOpacity');
+		$('.tokenTileContainer[tokentilenum="' + leftOverTokens[1] + '"] .tokenContainer .token').parentToAnimate($('.tokenTileContainer[tokentilenum="2"] .tokenContainer'), 1000);
+		$('.tokenTileContainer[tokentilenum="2"] .tokenContainer').attr('wildlifetoken', $('.tokenTileContainer[tokentilenum="' + leftOverTokens[1] + '"] .tokenContainer').attr('wildlifetoken'));
+	}
 
 	// the new tokens that are generated offscreen are pushed down from offscreen into the top two slots
-	// at the same time, the wildlifetoken attribute is updated on the tokenContainer to reflect the new wildlifetoken that has just been moved into it
 	$('.tokenTileContainer[tokentilenum="-1"] .tokenContainer .token').addClass('movingElementOpacity');
 	$('.tokenTileContainer[tokentilenum="-1"] .tokenContainer .token').parentToAnimate($('.tokenTileContainer[tokentilenum="1"] .tokenContainer'), 1000);
 	$('.tokenTileContainer[tokentilenum="1"] .tokenContainer').attr('wildlifetoken', $('.tokenTileContainer[tokentilenum="-1"] .tokenContainer').attr('wildlifetoken'));
@@ -1813,38 +1862,58 @@ function pickNewTilesTokens() {
 	$('.tokenTileContainer[tokentilenum="-2"] .tokenContainer .token').parentToAnimate($('.tokenTileContainer[tokentilenum="0"] .tokenContainer'), 1000);
 	$('.tokenTileContainer[tokentilenum="0"] .tokenContainer').attr('wildlifetoken', $('.tokenTileContainer[tokentilenum="-2"] .tokenContainer').attr('wildlifetoken'));
 
-	setTimeout(function(){
-		// because enough time has elapsed in order for all of the tiles and tokens to move to the new correct containers, the temporary containers to hold the new tile and token information can be deleted
+	scheduleSoloTimer(function(){
 		$('.tokenTileContainer[tokentilenum="-1"]').remove();
 		$('.tokenTileContainer[tokentilenum="-2"]').remove();
+		$('.movingElementOpacity').removeClass('movingElementOpacity');
 
-		// remove the class that enforced .75 opacity for the animation stage
-		$('.movingElementOpacity').removeClass('movingElementOpacity');	
-		
-		// since there is no active wildlife now, reset the global variable
 		currentChosenWildlife = '';
+		rotateTileAllowed = false;
+		isInTokenPlacementPhase = false;
+		turnTilePlaced = false;
+		turnTokenPlaced = false;
+		placedTokenFirstHexID = null;
+		placedTokenFirstWildlife = '';
+		placedTokenFirstWasKeystone = false;
+		usedNatureTokenForMismatch = false;
+		selectedMarketTileSlot = null;
+		selectedMarketTokenSlot = null;
+		duplicatesClearedThisTurn = false;
+		isFinishingTurn = false;
 
-		// the "updateNatureCubesNum()" function is run again JUST IN CASE the the last placed token wasnt on a keystone tile
-		// basically, this allows the nature cube button to be activated again for the next turn
-		// the true signifies that the button can be deactivate if there are Nature Tokens to be able to be used
-		updateNatureCubesNum(true);
-		// The nature cube associated buttons (Confirm + Cancel) that are currently shown in the placed tile options box are hidden again
 		$('.nonNatureCubeButton').show();
-		// The Non-nature cube associated buttons that are currently hidden in the placed tile options box are shown again
 		$('.natureCubeButton').hide();
 		$('.natureCubeMode').removeClass('natureCubeMode');
 
-		// now that the player has concluded their turn, update the turn figure by running the updateNextTurn() function
 		updateNextTurn('nextTurn');
 
-		// remove the .inactive classes in preparation for the next turn
+		// Sync solo state snapshot
+		if (currentGameState) {
+			currentGameState.turnsLeftPlayer1 = turnsLeft;
+			currentGameState.natureTokensPlayer1 = natureCubesNum;
+			currentGameState.tileBag = allTiles;
+			currentGameState.tokenBag = allTokens;
+			currentGameState.duplicatesClearedThisTurn = false;
+			currentGameState.market = [];
+			for (let m = 0; m < 4; m++) {
+				var tokAttr = $('.tokenTileContainer[tokentilenum="' + m + '"] .tokenContainer').attr('wildlifetoken');
+				currentGameState.market.push({
+					tile: soloMarketTiles[m] || null,
+					token: tokAttr || null
+				});
+			}
+			if (typeof yetiRemovedTile === 'number' && typeof yetiRemovedToken === 'number') {
+				currentGameState.lastAction = 'Lo Yeti ha rimosso la tessera #' + (yetiRemovedTile + 1) + ' e il segnalino #' + (yetiRemovedToken + 1) + '. Tocca a te!';
+			} else {
+				currentGameState.lastAction = 'Nuove tessere disponibili. Tocca a te!';
+			}
+		}
+
 		$('.inactive').removeClass('inactive');
-		// being a new turn now we can reset the duplicatesClearedThisTurn variable
-		duplicatesClearedThisTurn = false;
-		// Need to give enough time for the new tokens and tiles to be generated and to slide down
+		updateSoloHud(currentGameState);
+		updateNatureCubesNum(true);
 		checkDuplicateTokens();
-		
-	}, 1000)
+	}, 1000);
 }
 
 // this function is triggered at the start of the game to choose the amount of tiles to use (once they're all used the game is over)
@@ -2083,7 +2152,7 @@ function removeDuplicateTokens(duplicateAmount) {
 			// there is the risk that more duplicates will be generated, so the checkDuplicateTokens(); function is run again
 			checkDuplicateTokens();
 			updateNatureCubesNum(true);
-			syncMarketTokensAfterReplacement('Giocatore ' + myPlayerNumber + ' ha sostituito 4 segnalini fauna nel mercato.');
+			syncMarketTokensAfterReplacement(getActorActionPrefix() + 'sostituito 4 segnalini fauna nel mercato.');
 		}, 2400);
 	} else if(duplicateAmount == 3) {
 
@@ -2197,7 +2266,7 @@ function removeDuplicateTokens(duplicateAmount) {
 			// in case more duplicates are generated, run the function again
 			checkDuplicateTokens();
 			updateNatureCubesNum(true);
-			syncMarketTokensAfterReplacement('Giocatore ' + myPlayerNumber + ' ha sostituito 3 segnalini duplicati nel mercato.');
+			syncMarketTokensAfterReplacement(getActorActionPrefix() + 'sostituito 3 segnalini duplicati nel mercato.');
 		}, 2000);
 
 	}
@@ -2283,7 +2352,7 @@ function removeNatureCubeChosenTokens() {
 
 		$('#confirmClearSelectedTokens').remove();
 		$('#selectAllTokensToClear').remove();
-		syncMarketTokensAfterReplacement('Giocatore ' + myPlayerNumber + ' ha usato un Segnalino Natura per rinnovare i segnalini del mercato.');
+		syncMarketTokensAfterReplacement(getActorActionPrefix() + 'usato un Segnalino Natura per rinnovare i segnalini del mercato.');
 
 	}, timeDelayPerToken[parseInt(timeDelayPerToken.length) - 1])	
 
@@ -4477,6 +4546,329 @@ function indexOfMax(arr) {
 }
 
 /* =========================================================
+   Single Player (Solo vs Yeti) Controller
+   ========================================================= */
+
+function scheduleSoloTimer(fn, delay) {
+	var id = window.setTimeout(function () {
+		var idx = soloPendingTimers.indexOf(id);
+		if (idx !== -1) {
+			soloPendingTimers.splice(idx, 1);
+		}
+		fn();
+	}, delay);
+	soloPendingTimers.push(id);
+	return id;
+}
+
+function clearPendingSoloTimers() {
+	for (let i = 0; i < soloPendingTimers.length; i++) {
+		window.clearTimeout(soloPendingTimers[i]);
+	}
+	soloPendingTimers = [];
+}
+
+function computeSoloScore(boardDict, natureTokensCount) {
+	var s = computeSinglePlayerRawScore(boardDict, natureTokensCount);
+	var habKeys = ['mountain', 'forest', 'desert', 'swamp', 'lake'];
+	s.habitatBonus = { mountain: 0, forest: 0, desert: 0, swamp: 0, lake: 0, subtotal: 0 };
+
+	// Official Cascadia Solo rule: +2 bonus points for each habitat corridor with 7+ tiles
+	for (let i = 0; i < habKeys.length; i++) {
+		var hk = habKeys[i];
+		if (s.habitats[hk] > 6) {
+			s.habitatBonus[hk] = 2;
+			s.habitatBonus.subtotal += 2;
+		}
+	}
+
+	s.total = s.wildlife.subtotal + s.habitats.subtotal + s.habitatBonus.subtotal + s.natureTokens;
+	return s;
+}
+
+function createNewSoloGameState() {
+	// 1-player game uses 44 tiles (4 initial + 20 turns x 2 tiles per turn)
+	var tilesCopy = JSON.parse(JSON.stringify(tiles));
+	shuffle(tilesCopy);
+	var gameTiles = tilesCopy.slice(0, 44);
+
+	// 100 wildlife tokens (20 each), shuffled
+	var tokenPool = [];
+	for (var wKey in tokenNums) {
+		if (tokenNums.hasOwnProperty(wKey)) {
+			for (let i = 0; i < tokenNums[wKey]; i++) {
+				tokenPool.push(wKey);
+			}
+		}
+	}
+	shuffle(tokenPool);
+
+	var market = [];
+	for (let i = 0; i < 4; i++) {
+		var tileObj = gameTiles.shift();
+		if (tileObj.habitats.length === 2) {
+			tileObj.rotation = randomRotation();
+		}
+		var tok = tokenPool.shift();
+		market.push({
+			tile: tileObj,
+			token: tok
+		});
+	}
+
+	var starterIndices = shuffle([0, 1, 2, 3, 4]);
+	var boardPlayer1 = createInitialBoardDict(starterIndices[0]);
+	var scorePlayer1 = computeSoloScore(boardPlayer1, 0);
+
+	return {
+		gameId: 'solo_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+		mode: 'solo',
+		currentPlayer: 1,
+		turnsLeftPlayer1: 20,
+		market: market,
+		tileBag: gameTiles,
+		tokenBag: tokenPool,
+		boardPlayer1: boardPlayer1,
+		natureTokensPlayer1: 0,
+		scorePlayer1: scorePlayer1,
+		duplicatesClearedThisTurn: false,
+		gameOver: false,
+		lastAction: 'Partita in singolo iniziata! Scegli una tessera e un segnalino: a fine turno lo Yeti rimuoverà la coppia più in basso.',
+		updatedAt: Date.now()
+	};
+}
+
+function updateSoloHud(state, opts) {
+	if (!state) return;
+	var options = opts || {};
+	var yetiActing = Boolean(options.yetiActing);
+	var p1Score = state.scorePlayer1 && typeof state.scorePlayer1.total === 'number' ? state.scorePlayer1.total : 0;
+
+	$('#myRoleBadge').text('Modalità: Singolo (Solo)');
+	$('#switchRoleBtn').text('Cambia modalità');
+
+	$('#playerCard1 .mp-player-name').text('Giocatore');
+	$('#p1TurnsLeft').text(turnsLeft);
+	$('#p1NatureTokens').text(natureCubesNum);
+	$('#p1Score').text(p1Score);
+	$('#p1ScoreStat').toggle(Boolean(state.gameOver));
+	$('#p1RelationTag').text('SOLO').addClass('mp-tag-me');
+	$('#playerCard1').toggleClass('is-current-turn', !state.gameOver && !yetiActing);
+	$('#p1TurnTag').toggle(!state.gameOver && !yetiActing);
+
+	var $banner = $('#turnStatusBanner');
+	$banner.removeClass('mp-turn-mine mp-turn-wait mp-turn-gameover');
+
+	if (state.gameOver) {
+		$banner.addClass('mp-turn-gameover');
+		$('#turnStatusText').text('Partita Terminata!');
+	} else if (yetiActing) {
+		$banner.addClass('mp-turn-wait');
+		$('#turnStatusText').text('Turno dello Yeti...');
+	} else {
+		$banner.addClass('mp-turn-mine');
+		$('#turnStatusText').text('È il tuo turno!');
+	}
+
+	if (!yetiActing) {
+		$('#lastActionBar').text(state.lastAction || '');
+	}
+
+	$('.turnsLeftFigure').text(turnsLeft);
+	$('#turnsAndNatureTokenContainer, #mobileTurnsAndNatureTokenContainer').toggleClass('has-text-danger', turnsLeft === 0);
+
+	$('body').toggleClass('mp-not-my-turn', !isMyTurn() || yetiActing);
+}
+
+function renderSoloEndGame(state) {
+	if (!state || !state.gameOver) {
+		$('#mpEndGameBanner').hide();
+		return;
+	}
+
+	var s1 = state.scorePlayer1 || computeSoloScore(state.boardPlayer1, state.natureTokensPlayer1);
+	$('#mpWinnerHeadline').text('Partita Terminata! Punteggio finale: ' + s1.total + ' punti');
+
+	function row(label, val, cls) {
+		return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td><td>' + val + '</td></tr>';
+	}
+
+	var html = '<table class="mp-score-table">';
+	html += '<thead><tr><th>Categoria</th><th>Punteggio</th></tr></thead>';
+	html += '<tbody>';
+	html += row('Orsi', s1.wildlife.bear);
+	html += row('Alci', s1.wildlife.elk);
+	html += row('Volpi', s1.wildlife.fox);
+	html += row('Falchi', s1.wildlife.hawk);
+	html += row('Salmoni', s1.wildlife.salmon);
+	html += row('Subtotale Fauna', s1.wildlife.subtotal, 'mp-score-subtotal');
+	html += row('Montagne (corridoio + bonus 7+)', s1.habitats.mountain + ' (+' + s1.habitatBonus.mountain + ')');
+	html += row('Foreste (corridoio + bonus 7+)', s1.habitats.forest + ' (+' + s1.habitatBonus.forest + ')');
+	html += row('Praterie/Deserti (corridoio + bonus 7+)', s1.habitats.desert + ' (+' + s1.habitatBonus.desert + ')');
+	html += row('Paludi (corridoio + bonus 7+)', s1.habitats.swamp + ' (+' + s1.habitatBonus.swamp + ')');
+	html += row('Fiumi/Laghi (corridoio + bonus 7+)', s1.habitats.lake + ' (+' + s1.habitatBonus.lake + ')');
+	html += row('Subtotale Habitat + Bonus', s1.habitats.subtotal + s1.habitatBonus.subtotal, 'mp-score-subtotal');
+	html += row('Segnalini Natura rimasti', s1.natureTokens);
+	html += row('PUNTEGGIO TOTALE', s1.total, 'mp-score-total');
+	html += '</tbody></table>';
+
+	$('#mpScoreComparisonTableWrapper').html(html);
+	$('#mpEndGameBanner').show();
+}
+
+function finishSoloGame() {
+	clearPendingSoloTimers();
+	turnsLeft = 0;
+	isFinishingTurn = false;
+	isInTokenPlacementPhase = false;
+	turnTilePlaced = false;
+	turnTokenPlaced = false;
+	placedTokenFirstHexID = null;
+	placedTokenFirstWildlife = '';
+	placedTokenFirstWasKeystone = false;
+	usedNatureTokenForMismatch = false;
+	selectedMarketTileSlot = null;
+	selectedMarketTokenSlot = null;
+	currentChosenWildlife = '';
+	rotateTileAllowed = false;
+
+	if (!currentGameState) return;
+	currentGameState.boardPlayer1 = serializeMapDataToBoard(mapData);
+	currentGameState.natureTokensPlayer1 = natureCubesNum;
+	currentGameState.turnsLeftPlayer1 = 0;
+	currentGameState.scorePlayer1 = computeSoloScore(currentGameState.boardPlayer1, natureCubesNum);
+	currentGameState.gameOver = true;
+	currentGameState.lastAction = 'Partita in singolo terminata! Ecco il riepilogo del punteggio (bonus +2 per ogni corridoio da 7+ tessere).';
+
+	$('.tokenTileContainer').addClass('inactive');
+	$('#undoTilePlacement').attr('disabled', 'disabled');
+	$('#replaceDuplicateTokens').attr('disabled', 'disabled');
+	updateNatureCubesNum(false);
+	updateSoloHud(currentGameState);
+	renderSoloEndGame(currentGameState);
+}
+
+function renderSoloGame(state, options) {
+	if (!state) return;
+	clearPendingSoloTimers();
+
+	var opts = options || {};
+	var isNewGame = Boolean(opts.resetCamera || (lastRenderedGameId && lastRenderedGameId !== state.gameId));
+	lastRenderedGameId = state.gameId;
+	currentGameState = state;
+
+	cancelActiveDrag();
+	$('.modal.is-active').not('#newGameConfirmModal').removeClass('is-active');
+	$('body').removeClass('gameOver');
+	$('#allEndGameScoringCategories').hide();
+	currentChosenWildlife = '';
+	rotateTileAllowed = false;
+	isInTokenPlacementPhase = false;
+	isFinishingTurn = false;
+	turnTilePlaced = false;
+	turnTokenPlaced = false;
+	placedTokenFirstHexID = null;
+	placedTokenFirstWildlife = '';
+	placedTokenFirstWasKeystone = false;
+	pendingKeystoneNature = 0;
+	usedNatureTokenForMismatch = false;
+	selectedMarketTileSlot = null;
+	selectedMarketTokenSlot = null;
+
+	allTiles = Array.isArray(state.tileBag) ? JSON.parse(JSON.stringify(state.tileBag)) : [];
+	allTokens = Array.isArray(state.tokenBag) ? state.tokenBag.slice() : [];
+	turnsLeft = state.turnsLeftPlayer1;
+	natureCubesNum = state.natureTokensPlayer1;
+	duplicatesClearedThisTurn = Boolean(state.duplicatesClearedThisTurn);
+	soloMarketTiles = Array.isArray(state.market)
+		? state.market.map(function (slot) { return slot && slot.tile ? JSON.parse(JSON.stringify(slot.tile)) : null; })
+		: [];
+
+	if (isNewGame) {
+		mapMoveAmount.tilePos.top = 0;
+		mapMoveAmount.tilePos.left = 0;
+		zoomLevel = 10;
+		setBoardViewTab('mine');
+	}
+
+	renderMarketFromState(state);
+	deserializeBoardIntoMapData(state.boardPlayer1);
+	generateMap();
+
+	var overlayEl = document.getElementById('mapHiddenOverlay');
+	if (overlayEl) {
+		setZoom(zoomLevel, overlayEl);
+		checkIfMapLimitReached('horizontal', mapMoveAmount.tilePos.left);
+		checkIfMapLimitReached('vertical', mapMoveAmount.tilePos.top);
+		if (zoomLevel === 10) {
+			$('.zoomOptions .zoomIn').removeClass('activeZoom').addClass('inactiveZoom').attr('src', 'img/zoomIn-inactive.png');
+			$('.zoomOptions .zoomOut').removeClass('inactiveZoom').addClass('activeZoom').attr('src', 'img/zoomOut.png');
+		} else if (zoomLevel === 6) {
+			$('.zoomOptions .zoomOut').removeClass('activeZoom').addClass('inactiveZoom').attr('src', 'img/zoomOut-inactive.png');
+			$('.zoomOptions .zoomIn').removeClass('inactiveZoom').addClass('activeZoom').attr('src', 'img/zoomIn.png');
+		} else {
+			$('.zoomOptions .zoomIn').removeClass('inactiveZoom').addClass('activeZoom').attr('src', 'img/zoomIn.png');
+			$('.zoomOptions .zoomOut').removeClass('inactiveZoom').addClass('activeZoom').attr('src', 'img/zoomOut.png');
+		}
+	}
+
+	updateSoloHud(state);
+	renderSoloEndGame(state);
+
+	$('#undoTilePlacement').attr('disabled', 'disabled');
+	$('.nonNatureCubeButton').show();
+	$('.natureCubeButton').hide();
+	$('.natureCubeMode').removeClass('natureCubeMode');
+
+	if (state.gameOver) {
+		updateNatureCubesNum(false);
+		$('#replaceDuplicateTokens').attr('disabled', 'disabled');
+		$('.tokenTileContainer').addClass('inactive');
+	} else {
+		$('.tokenTileContainer').removeClass('inactive');
+		updateNatureCubesNum(true);
+		checkDuplicateTokens();
+	}
+}
+
+function startSoloGame() {
+	window.CascadiaSync.stopPolling();
+	clearPendingSoloTimers();
+	gameMode = 'solo';
+	myPlayerNumber = 1;
+
+	var newState = createNewSoloGameState();
+	$('#authOverlay').hide();
+	$('#roleSelectionOverlay').hide();
+	$('body').removeClass('authLocked mp-not-my-turn').addClass('gameView soloMode');
+	$('.layer').hide();
+	$('#gameLayer').show();
+
+	renderSoloGame(newState, { resetCamera: true });
+}
+
+function exitSoloMode() {
+	clearPendingSoloTimers();
+	cancelActiveDrag();
+	isFinishingTurn = false;
+	currentGameState = null;
+	lastRenderedGameId = null;
+	gameMode = 'multiplayer';
+	myPlayerNumber = null;
+
+	$('body').removeClass('soloMode gameView mp-not-my-turn').addClass('authLocked');
+	$('#mpEndGameBanner').hide();
+	$('#gameLayer').hide();
+
+	if (window.CascadiaSync.isAuthenticated()) {
+		openRoleSelectionScreen();
+	} else {
+		$('#roleSelectionOverlay').hide();
+		$('#authOverlay').show();
+	}
+}
+
+/* =========================================================
    Cascadia 1v1 Multiplayer Controller & Firebase REST Sync
    ========================================================= */
 
@@ -4922,7 +5314,7 @@ function renderReadOnlyBoardIntoCanvas(boardDict, canvasSelector) {
 }
 
 function renderOpponentBoards(state) {
-	if (!state || !myPlayerNumber) return;
+	if (isSoloMode() || !state || !myPlayerNumber) return;
 	var oppKey = getOpponentBoardKey();
 	var oppBoard = state[oppKey] || {};
 	var oppNum = getOpponentNumber();
@@ -4945,7 +5337,15 @@ function renderOpponentBoards(state) {
 }
 
 function updateMultiplayerHud(state) {
-	if (!state || !myPlayerNumber) return;
+	if (!state) return;
+	if (isSoloMode()) {
+		updateSoloHud(state);
+		return;
+	}
+	if (!myPlayerNumber) return;
+
+	$('#playerCard1 .mp-player-name').text('Giocatore 1');
+	$('#switchRoleBtn').text('Cambia ruolo');
 
 	var oppNum = getOpponentNumber();
 	var p1Score = state.scorePlayer1 && typeof state.scorePlayer1.total === 'number' ? state.scorePlayer1.total : 0;
@@ -5000,6 +5400,10 @@ function updateMultiplayerHud(state) {
 }
 
 function renderEndGameComparison(state) {
+	if (isSoloMode()) {
+		renderSoloEndGame(state);
+		return;
+	}
 	if (!state || !state.gameOver) {
 		$('#mpEndGameBanner').hide();
 		return;
@@ -5159,6 +5563,21 @@ function renderMultiplayerGame(state, options) {
 async function syncMarketTokensAfterReplacement(actionDescription) {
 	if (!currentGameState || !myPlayerNumber) return;
 
+	if (isSoloMode()) {
+		for (let k = 0; k < 4; k++) {
+			var soloTok = $('.tokenTileContainer[tokentilenum="' + k + '"] .tokenContainer').attr('wildlifetoken');
+			if (soloTok && currentGameState.market[k]) {
+				currentGameState.market[k].token = soloTok;
+			}
+		}
+		currentGameState.tokenBag = allTokens.slice();
+		currentGameState.natureTokensPlayer1 = natureCubesNum;
+		currentGameState.duplicatesClearedThisTurn = Boolean(duplicatesClearedThisTurn);
+		currentGameState.lastAction = actionDescription || 'Hai aggiornato i segnalini del mercato.';
+		updateSoloHud(currentGameState);
+		return;
+	}
+
 	var updatedState = JSON.parse(JSON.stringify(currentGameState));
 
 	// Read current 4 tokens from DOM / displayedTokens
@@ -5197,6 +5616,10 @@ async function syncMarketTokensAfterReplacement(actionDescription) {
 }
 
 async function completeMultiplayerTurn() {
+	if (isSoloMode()) {
+		removeSoloTilesTokens();
+		return;
+	}
 	if (!currentGameState || !myPlayerNumber) {
 		isFinishingTurn = false;
 		return;
@@ -5297,6 +5720,9 @@ async function completeMultiplayerTurn() {
 }
 
 function handleRemoteGameStateUpdate(remoteState) {
+	if (isSoloMode()) {
+		return;
+	}
 	if (!remoteState) {
 		return;
 	}
@@ -5368,7 +5794,10 @@ async function openRoleSelectionScreen() {
 }
 
 async function enterGameAsPlayer(playerNum) {
+	clearPendingSoloTimers();
+	gameMode = 'multiplayer';
 	myPlayerNumber = playerNum;
+	$('body').removeClass('soloMode');
 	$('#selectPlayer1Btn, #selectPlayer2Btn').attr('disabled', 'disabled');
 	$('#roomStatusSummary').text('Ingresso come Giocatore ' + playerNum + '...');
 
@@ -5460,6 +5889,11 @@ function initMultiplayerAuthAndUI() {
 		}
 	});
 
+	// Solo play launch buttons (accessible without login and from role screen)
+	$('#playSoloFromAuthBtn, #playSoloFromRoleBtn').on('click', function () {
+		startSoloGame();
+	});
+
 	// Role selection buttons
 	$('#selectPlayer1Btn').on('click', function () {
 		enterGameAsPlayer(1);
@@ -5471,16 +5905,31 @@ function initMultiplayerAuthAndUI() {
 		openRoleSelectionScreen();
 	});
 	$('#switchRoleBtn').on('click', function () {
-		openRoleSelectionScreen();
+		if (isSoloMode()) {
+			exitSoloMode();
+		} else {
+			openRoleSelectionScreen();
+		}
 	});
 
 	// New Game triggers & confirmation
 	$('#newGameBtn, #mpEndGameNewGameBtn, #roleNewGameBtn').on('click', function () {
+		if (isSoloMode()) {
+			$('#newGameConfirmTitle').text('Nuova Partita in Singolo');
+			$('#newGameConfirmText').html('Vuoi davvero iniziare una <strong>Nuova Partita in Singolo</strong>? La partita locale attuale verrà resettata senza modificare la partita 1v1 su Firebase.');
+		} else {
+			$('#newGameConfirmTitle').text('Nuova Partita 1v1');
+			$('#newGameConfirmText').html('Vuoi davvero iniziare una <strong>Nuova Partita</strong>? Lo stato attuale condiviso su Firebase verrà resettato per entrambi i giocatori con nuove tessere iniziali e un nuovo mercato.');
+		}
 		$('#newGameConfirmModal').addClass('is-active');
 	});
 	$('#confirmNewGameBtn').on('click', function () {
 		$('#newGameConfirmModal').removeClass('is-active');
-		startFreshMultiplayerGame();
+		if (isSoloMode()) {
+			startSoloGame();
+		} else {
+			startFreshMultiplayerGame();
+		}
 	});
 
 	// Dual board view tabs & expand button
@@ -5597,8 +6046,10 @@ function handleAfterTileConfirmed() {
 
 		cleanupTokenSelectionUI();
 		isFinishingTurn = true;
+		var turnGameId = currentGameState ? currentGameState.gameId : null;
 		setTimeout(function () {
-			completeMultiplayerTurn();
+			if ((currentGameState ? currentGameState.gameId : null) !== turnGameId) return;
+			removeSoloTilesTokens();
 		}, 250);
 	} else {
 		enterTokenSelectionPhase();
@@ -6013,7 +6464,9 @@ function finalizeTokenPlacementOnHex($hexEl, fromDrag) {
 			enterTileSelectionPhaseAfterToken();
 		}, transitionDelay);
 	} else {
+		var turnGameId = currentGameState ? currentGameState.gameId : null;
 		setTimeout(function () {
+			if ((currentGameState ? currentGameState.gameId : null) !== turnGameId) return;
 			$('.activeToken').addClass('placedWildlifeToken').removeClass('activeToken');
 			$('#' + chosenTokenTileID + ' .tileContainer').removeAttr('wildlife');
 			removeSoloTilesTokens();

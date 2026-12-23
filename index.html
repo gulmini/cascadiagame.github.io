@@ -16,7 +16,7 @@
 		})(window, document, 'script', 'dataLayer', 'GTM-WJSFCW5');</script>
 	<!-- End Google Tag Manager -->
 
-	<title>Cascadia — Multigiocatore 1v1</title>
+	<title>Cascadia — Singolo &amp; Multigiocatore 1v1</title>
 
 	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.8.0/css/bulma.min.css">
 	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma-extensions@4.0.0/dist/css/bulma-extensions.min.css">
@@ -48,21 +48,29 @@
 
 <body class="authLocked">
 
-	<!-- Auth Overlay (oscura il gioco finché l'accesso non riesce) -->
+	<!-- Auth / Mode Selection Overlay -->
 	<div id="authOverlay" class="mp-overlay" role="dialog" aria-modal="true" aria-labelledby="authOverlayTitle">
 		<div class="mp-overlay-card">
 			<img class="mp-overlay-logo" src="img/title-main.png" alt="Cascadia" />
-			<h2 id="authOverlayTitle" class="mp-overlay-title">Partita Privata 1v1</h2>
-			<p class="mp-overlay-subtitle">Inserisci la password condivisa per accedere alla partita.</p>
+			<h2 id="authOverlayTitle" class="mp-overlay-title">Scegli come giocare</h2>
+			<p class="mp-overlay-subtitle">Gioca subito in solitaria contro lo Yeti oppure accedi alla partita privata 1v1.</p>
+
+			<button id="playSoloFromAuthBtn" type="button" class="button is-primary is-medium is-fullwidth mp-solo-launch-btn">
+				<span class="mp-solo-btn-title">Giocatore Singolo (Solo)</span>
+				<span class="mp-solo-btn-meta">Sfida lo Yeti — nessuna password richiesta</span>
+			</button>
+
+			<div class="mp-overlay-divider"><span>oppure Partita Privata 1v1</span></div>
+
 			<form id="authForm" class="mp-auth-form" autocomplete="off">
 				<div class="field">
 					<div class="control">
-						<input id="authPasswordInput" class="input is-medium" type="password" placeholder="Password" required autocomplete="current-password" autofocus />
+						<input id="authPasswordInput" class="input is-medium" type="password" placeholder="Password 1v1" required autocomplete="current-password" />
 					</div>
 				</div>
 				<p id="authErrorMessage" class="mp-error-message" role="alert" style="display:none;"></p>
 				<button id="authSubmitBtn" type="submit" class="button is-success is-medium is-fullwidth">
-					Entra nella partita
+					Entra nel 1v1
 				</button>
 			</form>
 		</div>
@@ -87,6 +95,7 @@
 				</button>
 			</div>
 			<div class="mp-role-footer">
+				<button id="playSoloFromRoleBtn" type="button" class="button is-small is-primary is-light">Gioca in Singolo</button>
 				<button id="roleRefreshBtn" type="button" class="button is-small is-light">Aggiorna stato</button>
 				<button id="roleNewGameBtn" type="button" class="button is-small is-warning is-light" style="display:none;">Nuova Partita (Reset)</button>
 			</div>
@@ -732,11 +741,11 @@
 		<div class="modal-background closableModalBackground"></div>
 		<div class="modal-card">
 			<header class="modal-card-head">
-				<p class="modal-card-title">Nuova Partita 1v1</p>
+				<p id="newGameConfirmTitle" class="modal-card-title">Nuova Partita 1v1</p>
 				<button class="delete closeModalTrigger" aria-label="close" title="Chiudi"></button>
 			</header>
 			<section class="modal-card-body">
-				<p>Vuoi davvero iniziare una <strong>Nuova Partita</strong>? Lo stato attuale condiviso su Firebase verrà resettato per entrambi i giocatori con nuove tessere iniziali e un nuovo mercato.</p>
+				<p id="newGameConfirmText">Vuoi davvero iniziare una <strong>Nuova Partita</strong>? Lo stato attuale condiviso su Firebase verrà resettato per entrambi i giocatori con nuove tessere iniziali e un nuovo mercato.</p>
 			</section>
 			<footer class="modal-card-foot">
 				<div class="modalButtonsToCenter">

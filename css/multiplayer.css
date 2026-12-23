@@ -61,6 +61,70 @@ body.authLocked #container {
 	margin-bottom: 18px;
 }
 
+.mp-solo-launch-btn {
+	height: auto !important;
+	padding: 12px 14px !important;
+	display: flex !important;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	border-radius: 10px !important;
+	margin-bottom: 16px;
+}
+
+.mp-solo-btn-title {
+	font-size: 1.08rem;
+	font-weight: 700;
+}
+
+.mp-solo-btn-meta {
+	font-size: 0.78rem;
+	opacity: 0.92;
+}
+
+.mp-overlay-divider {
+	display: flex;
+	align-items: center;
+	text-align: center;
+	color: #6b7280;
+	font-size: 0.82rem;
+	font-weight: 600;
+	margin: 6px 0 14px;
+}
+
+.mp-overlay-divider::before,
+.mp-overlay-divider::after {
+	content: '';
+	flex: 1;
+	border-bottom: 1px solid #d5cab4;
+}
+
+.mp-overlay-divider span {
+	padding: 0 10px;
+}
+
+/* Single Player (Solo vs Yeti) HUD & layout overrides */
+body.soloMode #playerCard2,
+body.soloMode #boardViewTabs,
+body.soloMode #opponentBoardSection,
+body.soloMode #syncStatusIndicator {
+	display: none !important;
+}
+
+body.soloMode .mp-players-strip {
+	grid-template-columns: 1fr;
+}
+
+body.soloMode #multiplayerHud {
+	padding-bottom: 4px;
+}
+
+.yeti-container {
+	pointer-events: none;
+	user-select: none;
+}
+
 .mp-auth-form .input {
 	text-align: center;
 	user-select: text;
